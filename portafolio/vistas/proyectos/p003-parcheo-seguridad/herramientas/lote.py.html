@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>lote.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/herramientas/lote.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>lote.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Lotes inmutables de parches EL10: resolver, verificar y aplicar sin repos remotos.&quot;&quot;&quot;
+
+from __future__ import annotations
+
+import argparse
+from contextlib import redirect_stdout
+from datetime import datetime, timezone
+import gzip
+import hashlib
+from functools import cmp_to_key
+import json
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+ESQUEMA = 1
+MAX_MANIFIESTO = 4 * 1024 * 1024
+MAX_ARCHIVOS = 4096
+MAX_BYTES = 64 * 1024**3
+ID_LOTE = re.compile(r&quot;P003-[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z&quot;)
+SHA256 = re.compile(r&quot;[0-9a-f]{64}\Z&quot;)
+SHA_GIT = re.compile(r&quot;[0-9a-f]{40}\Z&quot;)
+FORMATO_RPM = &quot;%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n&quot;
+POLITICA = {
+    &quot;filtro&quot;: &quot;security&quot;,
+    &quot;best&quot;: True,
+    &quot;install_weak_deps&quot;: False,
+    &quot;installonly_limit&quot;: 0,
+    &quot;allow_erasing&quot;: False,
+    &quot;gpgcheck&quot;: True,
+    &quot;localpkg_gpgcheck&quot;: True,
+}
+
+
+class ErrorLote(RuntimeError):
+    &quot;&quot;&quot;Rechazo de una precondición; no autoriza continuar una transacción.&quot;&quot;&quot;
+
+
+def exigir(condicion: bool, mensaje: str) -&gt; None:
+    if not condicion:
+        raise ErrorLote(mensaje)
+
+
+def canonico(objeto: object) -&gt; bytes:
+    return json.dumps(objeto, sort_keys=True, separators=(&quot;,&quot;, &quot;:&quot;), ensure_ascii=True).encode()
+
+
+def huella_paquetes(paquetes: list[str]) -&gt; str:
+    return hashlib.sha256(canonico(sorted(paquetes))).hexdigest()
+
+
+def sha_archivo(ruta: Path) -&gt; str:
+    with ruta.open(&quot;rb&quot;) as entrada:
+        return hashlib.file_digest(entrada, &quot;sha256&quot;).hexdigest()
+
+
+def sin_claves_duplicadas(pares: list[tuple[str, object]]) -&gt; dict:
+    salida = {}
+    for clave, valor in pares:
+        exigir(clave not in salida, f&quot;Clave JSON duplicada: {clave}&quot;)
+        salida[clave] = valor
+    return salida
+
+
+def leer_json(contenido: bytes) -&gt; dict:
+    exigir(len(contenido) &lt;= MAX_MANIFIESTO, &quot;Manifiesto demasiado grande&quot;)
+    try:
+        objeto = json.loads(contenido, object_pairs_hook=sin_claves_duplicadas)
+    except (ValueError, UnicodeError) as exc:
+        raise ErrorLote(&quot;Manifiesto JSON inválido&quot;) from exc
+    exigir(isinstance(objeto, dict), &quot;El manifiesto debe ser un objeto JSON&quot;)
+    return objeto
+
+
+def validar_nevras(valores: object, campo: str, vacio: bool = False) -&gt; list[str]:
+    exigir(isinstance(valores, list), f&quot;{campo}: se requiere una lista&quot;)
+    exigir(vacio or bool(valores), f&quot;{campo}: lista vacía&quot;)
+    for valor in valores:
+        exigir(isinstance(valor, str), f&quot;{campo}: NEVRA no textual&quot;)
+        exigir(
+            bool(re.fullmatch(r&quot;[A-Za-z0-9+_.~^%-]+-[0-9]+:[A-Za-z0-9+_.~^%-]+-[A-Za-z0-9+_.~^%-]+\.[A-Za-z0-9_]+&quot;, valor)),
+            f&quot;{campo}: NEVRA inválida: {valor!r}&quot;,
+        )
+    exigir(valores == sorted(set(valores)), f&quot;{campo}: lista desordenada o duplicada&quot;)
+    return valores
+
+
+def paquetes_esperados(manifiesto: dict) -&gt; list[str]:
+    base = set(manifiesto[&quot;linea_base&quot;][&quot;paquetes&quot;])
+    return sorted((base - set(manifiesto[&quot;transaccion&quot;][&quot;retirar&quot;])) | set(manifiesto[&quot;transaccion&quot;][&quot;instalar&quot;]))
+
+
+def validar_manifiesto(manifiesto: dict) -&gt; dict:
+    exigir(type(manifiesto.get(&quot;esquema&quot;)) is int and manifiesto[&quot;esquema&quot;] == ESQUEMA, &quot;Versión de manifiesto no admitida&quot;)
+    exigir(manifiesto.get(&quot;proyecto&quot;) == &quot;P003&quot;, &quot;Proyecto de manifiesto incorrecto&quot;)
+    exigir(bool(ID_LOTE.fullmatch(str(manifiesto.get(&quot;lote&quot;, &quot;&quot;)))), &quot;Identificador de lote inválido&quot;)
+    politica = manifiesto.get(&quot;politica&quot;)
+    exigir(isinstance(politica, dict) and politica == POLITICA, &quot;Política de resolución no admitida&quot;)
+    exigir(all(type(politica[k]) is type(v) for k, v in POLITICA.items()), &quot;Tipos de política no admitidos&quot;)
+    exigir(isinstance(manifiesto.get(&quot;plataforma&quot;), dict), &quot;Falta plataforma&quot;)
+    exigir(isinstance(manifiesto.get(&quot;linea_base&quot;), dict), &quot;Falta línea base&quot;)
+    exigir(isinstance(manifiesto.get(&quot;transaccion&quot;), dict), &quot;Falta transacción&quot;)
+    exigir(manifiesto[&quot;plataforma&quot;].get(&quot;id&quot;) in {&quot;rhel&quot;, &quot;rocky&quot;}, &quot;Distribución no admitida&quot;)
+    exigir(str(manifiesto[&quot;plataforma&quot;].get(&quot;version&quot;, &quot;&quot;)).split(&quot;.&quot;)[0] == &quot;10&quot;, &quot;Se requiere EL10&quot;)
+    exigir(manifiesto[&quot;plataforma&quot;].get(&quot;arquitectura&quot;) == &quot;x86_64&quot;, &quot;Se requiere x86_64&quot;)
+    base = validar_nevras(manifiesto[&quot;linea_base&quot;].get(&quot;paquetes&quot;), &quot;linea_base&quot;)
+    instalar = validar_nevras(manifiesto[&quot;transaccion&quot;].get(&quot;instalar&quot;), &quot;instalar&quot;)
+    retirar = validar_nevras(manifiesto[&quot;transaccion&quot;].get(&quot;retirar&quot;), &quot;retirar&quot;, vacio=True)
+    exigir(manifiesto[&quot;linea_base&quot;].get(&quot;sha256&quot;) == huella_paquetes(base), &quot;Huella de línea base inconsistente&quot;)
+    exigir(set(retirar) &lt;= set(base), &quot;Se pretende retirar un paquete ajeno a la línea base&quot;)
+    exigir(not (set(instalar) &amp; set(base)), &quot;Reinstalación de una NEVRA existente no admitida&quot;)
+    exigir(isinstance(manifiesto.get(&quot;archivos&quot;), list) and manifiesto[&quot;archivos&quot;], &quot;Lote sin RPMs&quot;)
+    exigir(len(manifiesto[&quot;archivos&quot;]) &lt; MAX_ARCHIVOS, &quot;Demasiados RPMs&quot;)
+    rutas, nevras, total = set(), set(), 0
+    for archivo in manifiesto[&quot;archivos&quot;]:
+        exigir(isinstance(archivo, dict), &quot;Entrada de archivo inválida&quot;)
+        ruta = archivo.get(&quot;ruta&quot;, &quot;&quot;)
+        exigir(isinstance(ruta, str) and bool(re.fullmatch(r&quot;rpms/[A-Za-z0-9][A-Za-z0-9+_.~^%-]*\.rpm&quot;, ruta)), &quot;Ruta RPM inválida&quot;)
+        exigir(PurePosixPath(ruta).parts[0] == &quot;rpms&quot; and &quot;..&quot; not in PurePosixPath(ruta).parts, &quot;Ruta fuera del lote&quot;)
+        exigir(ruta not in rutas, &quot;Ruta RPM duplicada&quot;)
+        exigir(bool(SHA256.fullmatch(str(archivo.get(&quot;sha256&quot;, &quot;&quot;)))), &quot;SHA-256 de RPM inválido&quot;)
+        exigir(type(archivo.get(&quot;bytes&quot;)) is int and 0 &lt; archivo[&quot;bytes&quot;] &lt;= MAX_BYTES, &quot;Tamaño RPM inválido&quot;)
+        exigir(archivo.get(&quot;nevra&quot;) in instalar and archivo[&quot;nevra&quot;] not in nevras, &quot;NEVRA de RPM inconsistente&quot;)
+        rutas.add(ruta)
+        nevras.add(archivo[&quot;nevra&quot;])
+        total += archivo[&quot;bytes&quot;]
+    exigir(nevras == set(instalar), &quot;Faltan RPMs para la transacción&quot;)
+    exigir(total &lt;= MAX_BYTES, &quot;Lote excede 64 GiB&quot;)
+    return manifiesto
+
+
+def miembros_validos(tar: tarfile.TarFile) -&gt; dict[str, tarfile.TarInfo]:
+    miembros = tar.getmembers()
+    exigir(0 &lt; len(miembros) &lt;= MAX_ARCHIVOS, &quot;Cantidad de entradas tar no admitida&quot;)
+    salida = {}
+    total = 0
+    for miembro in miembros:
+        exigir(miembro.isfile() and not miembro.issym() and not miembro.islnk(), &quot;El lote solo admite archivos regulares&quot;)
+        exigir(miembro.name not in salida, &quot;Entrada tar duplicada&quot;)
+        exigir(miembro.name == &quot;manifiesto.json&quot; or bool(re.fullmatch(r&quot;rpms/[A-Za-z0-9][A-Za-z0-9+_.~^%-]*\.rpm&quot;, miembro.name)), &quot;Ruta tar no admitida&quot;)
+        exigir(0 &lt;= miembro.size &lt;= MAX_BYTES, &quot;Tamaño tar no admitido&quot;)
+        total += miembro.size
+        salida[miembro.name] = miembro
+    exigir(total &lt;= MAX_BYTES + MAX_MANIFIESTO, &quot;Contenido tar demasiado grande&quot;)
+    exigir(&quot;manifiesto.json&quot; in salida, &quot;No existe manifiesto.json&quot;)
+    exigir(salida[&quot;manifiesto.json&quot;].size &lt;= MAX_MANIFIESTO, &quot;Manifiesto demasiado grande&quot;)
+    return salida
+
+
+def verificar_archivo(ruta: Path, sha256_esperado: str, lote_id: str | None = None) -&gt; dict:
+    exigir(bool(SHA256.fullmatch(sha256_esperado)), &quot;Se requiere un SHA-256 aprobado de 64 caracteres&quot;)
+    exigir(ruta.is_file() and not ruta.is_symlink(), &quot;El artefacto debe ser un archivo regular&quot;)
+    with ruta.open(&quot;rb&quot;) as entrada:
+        exigir(hashlib.file_digest(entrada, &quot;sha256&quot;).hexdigest() == sha256_esperado, &quot;SHA-256 del artefacto no coincide&quot;)
+        entrada.seek(0)
+        with tarfile.open(fileobj=entrada, mode=&quot;r:gz&quot;) as tar:
+            miembros = miembros_validos(tar)
+            manifiesto = validar_manifiesto(leer_json(tar.extractfile(miembros[&quot;manifiesto.json&quot;]).read()))
+            if lote_id is not None:
+                exigir(manifiesto[&quot;lote&quot;] == lote_id, &quot;Identificador distinto al lote aprobado&quot;)
+            esperados = {f[&quot;ruta&quot;]: f for f in manifiesto[&quot;archivos&quot;]}
+            exigir(set(miembros) == {&quot;manifiesto.json&quot;, *esperados}, &quot;Contenido adicional o faltante en tar&quot;)
+            for nombre, archivo in esperados.items():
+                exigir(miembros[nombre].size == archivo[&quot;bytes&quot;], f&quot;Tamaño incorrecto: {nombre}&quot;)
+                with tar.extractfile(miembros[nombre]) as datos:
+                    exigir(hashlib.file_digest(datos, &quot;sha256&quot;).hexdigest() == archivo[&quot;sha256&quot;], f&quot;RPM alterado: {nombre}&quot;)
+    return manifiesto
+
+
+def extraer_archivo(ruta: Path, destino: Path, manifiesto: dict) -&gt; None:
+    &quot;&quot;&quot;Extrae entradas regulares previamente verificadas; nunca usa extractall.&quot;&quot;&quot;
+    esperados = {f[&quot;ruta&quot;]: f for f in manifiesto[&quot;archivos&quot;]}
+    with tarfile.open(ruta, &quot;r:gz&quot;) as tar:
+        miembros = miembros_validos(tar)
+        exigir(set(miembros) == {&quot;manifiesto.json&quot;, *esperados}, &quot;El lote cambió durante la extracción&quot;)
+        for nombre, metadatos in esperados.items():
+            salida = destino / nombre
+            salida.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tar.extractfile(miembros[nombre]) as entrada, salida.open(&quot;xb&quot;) as archivo:
+                shutil.copyfileobj(entrada, archivo)
+            salida.chmod(0o600)
+            exigir(salida.stat().st_size == metadatos[&quot;bytes&quot;], &quot;Tamaño cambió al extraer&quot;)
+            exigir(sha_archivo(salida) == metadatos[&quot;sha256&quot;], &quot;SHA-256 cambió al extraer&quot;)
+
+
+def ejecutar(argumentos: list[str]) -&gt; str:
+    resultado = subprocess.run(argumentos, check=False, text=True, capture_output=True, timeout=120)
+    exigir(resultado.returncode == 0, f&quot;Falló {argumentos[0]}: {resultado.stderr.strip()[:800]}&quot;)
+    return resultado.stdout
+
+
+def rpm_instalados() -&gt; list[str]:
+    valores = sorted(ejecutar([&quot;/usr/bin/rpm&quot;, &quot;-qa&quot;, &quot;--qf&quot;, FORMATO_RPM]).splitlines())
+    return validar_nevras(valores, &quot;RPMDB&quot;)
+
+
+def plataforma_actual() -&gt; dict:
+    datos = platform.freedesktop_os_release()
+    perfil = {&quot;id&quot;: datos.get(&quot;ID&quot;), &quot;version&quot;: datos.get(&quot;VERSION_ID&quot;), &quot;arquitectura&quot;: platform.machine()}
+    exigir(perfil[&quot;id&quot;] in {&quot;rhel&quot;, &quot;rocky&quot;}, &quot;Este proyecto solo admite RHEL y Rocky Linux&quot;)
+    exigir(str(perfil[&quot;version&quot;]).split(&quot;.&quot;)[0] == &quot;10&quot; and perfil[&quot;arquitectura&quot;] == &quot;x86_64&quot;, &quot;Se requiere EL10 x86_64&quot;)
+    return perfil
+
+
+def estado_baseline(manifiesto: dict, actuales: list[str]) -&gt; str:
+    if actuales == manifiesto[&quot;linea_base&quot;][&quot;paquetes&quot;]:
+        return &quot;linea_base&quot;
+    if actuales == paquetes_esperados(manifiesto):
+        return &quot;aplicado&quot;
+    raise ErrorLote(&quot;La RPMDB difiere de la línea base y del resultado aprobado; no se recalcula el lote&quot;)
+
+
+def exigir_root() -&gt; None:
+    exigir(os.geteuid() == 0, &quot;Operación requerida como root mediante sudo/become&quot;)
+
+
+def proteger_artefacto(ruta: Path) -&gt; None:
+    exigir(ruta.is_absolute() and not ruta.is_symlink(), &quot;Ruta absoluta regular requerida&quot;)
+    for componente in (ruta, *ruta.parents):
+        datos = componente.lstat()
+        exigir(not stat.S_ISLNK(datos.st_mode), &quot;No se admiten enlaces simbólicos en la ruta&quot;)
+        exigir(datos.st_uid == 0 and not (datos.st_mode &amp; 0o022), &quot;Artefacto y directorios deben ser de root, sin escritura de grupo/otros&quot;)
+
+
+def nueva_base():
+    try:
+        import dnf
+    except ImportError as exc:
+        raise ErrorLote(&quot;Falta la API Python de DNF4 (python3-dnf); no se instala automáticamente&quot;) from exc
+    exigir(str(dnf.__version__).split(&quot;.&quot;)[0] == &quot;4&quot;, &quot;Se requiere DNF4; DNF5 necesita otro adaptador&quot;)
+    base = dnf.Base()
+    base.conf.read()
+    base.conf.best = True
+    base.conf.install_weak_deps = False
+    base.conf.installonly_limit = 0
+    base.conf.gpgcheck = True
+    base.conf.localpkg_gpgcheck = True
+    base.conf.diskspacecheck = True
+    base.conf.assumeyes = False
+    base.conf.tsflags = []
+    return base
+
+
+def nevra(paquete) -&gt; str:
+    return f&quot;{paquete.name}-{int(paquete.epoch or 0)}:{paquete.version}-{paquete.release}.{paquete.arch}&quot;
+
+
+def transaccion_resuelta(base) -&gt; dict:
+    import dnf.transaction
+    prohibidas = {dnf.transaction.PKG_DOWNGRADE, dnf.transaction.PKG_DOWNGRADED, dnf.transaction.PKG_REINSTALL, dnf.transaction.PKG_REINSTALLED}
+    exigir(not any(item.action in prohibidas for item in base.transaction), &quot;Downgrade o reinstalación no admitidos&quot;)
+    return {
+        &quot;instalar&quot;: sorted(nevra(p) for p in base.transaction.install_set),
+        &quot;retirar&quot;: sorted(nevra(p) for p in base.transaction.remove_set),
+    }
+
+
+def verificar_firmas(base, paquetes) -&gt; None:
+    for paquete in paquetes:
+        resultado, detalle = base.package_signature_check(paquete)
+        exigir(resultado == 0, f&quot;Firma GPG no validada en {nevra(paquete)}: {detalle}&quot;)
+
+
+def crear_tar(destino: Path, temporal: Path, manifiesto: dict) -&gt; None:
+    contenido = canonico(manifiesto) + b&quot;\n&quot;
+    (temporal / &quot;manifiesto.json&quot;).write_bytes(contenido)
+    with destino.open(&quot;xb&quot;) as archivo, gzip.GzipFile(fileobj=archivo, mode=&quot;wb&quot;, filename=&quot;&quot;, mtime=0) as comprimido:
+        with tarfile.open(fileobj=comprimido, mode=&quot;w|&quot;) as tar:
+            for nombre in [&quot;manifiesto.json&quot;, *sorted(f[&quot;ruta&quot;] for f in manifiesto[&quot;archivos&quot;])]:
+                ruta = temporal / nombre
+                info = tarfile.TarInfo(nombre)
+                info.size = ruta.stat().st_size
+                info.mode, info.uid, info.gid, info.mtime = 0o600, 0, 0, 0
+                with ruta.open(&quot;rb&quot;) as entrada:
+                    tar.addfile(info, entrada)
+    destino.chmod(0o600)
+
+
+def preparar(args) -&gt; dict:
+    exigir_root()
+    exigir(bool(ID_LOTE.fullmatch(args.lote)), &quot;Identificador de lote inválido&quot;)
+    repos = args.repos.split(&quot;,&quot;)
+    exigir(all(re.fullmatch(r&quot;[A-Za-z0-9_.:-]+&quot;, repo) for repo in repos) and len(set(repos)) == len(repos), &quot;Lista explícita de repos requerida&quot;)
+    destino = Path(args.salida)
+    exigir(destino.is_absolute() and destino.parent.is_dir() and not destino.exists(), &quot;La salida debe ser absoluta, nueva y en un directorio existente&quot;)
+    antes, perfil = rpm_instalados(), plataforma_actual()
+    with tempfile.TemporaryDirectory(prefix=&quot;.p003-preparar-&quot;, dir=destino.parent) as carpeta:
+        temporal = Path(carpeta)
+        (temporal / &quot;rpms&quot;).mkdir(mode=0o700)
+        with nueva_base() as base:
+            base.conf.keepcache = True
+            base.read_all_repos()
+            exigir(set(repos) &lt;= set(base.repos.keys()), &quot;Algún repo solicitado no está configurado&quot;)
+            for repo in base.repos.values():
+                if repo.id in repos:
+                    repo.enable()
+                    repo.gpgcheck = True
+                    repo.skip_if_unavailable = False
+                    repo.metadata_expire = 0
+                else:
+                    repo.disable()
+            base.fill_sack(load_system_repo=True, load_available_repos=True)
+            base.add_security_filters(&quot;gte&quot;, types=[&quot;security&quot;])
+            base.upgrade_all()
+            exigir(base.resolve(allow_erasing=False), &quot;No hay transacción de seguridad resoluble; no se genera un lote vacío&quot;)
+            transaccion = transaccion_resuelta(base)
+            exigir(transaccion[&quot;instalar&quot;], &quot;Lote sin instalaciones&quot;)
+            paquetes = sorted(base.transaction.install_set, key=nevra)
+            base.download_packages(paquetes)
+            verificar_firmas(base, paquetes)
+            archivos = []
+            for indice, paquete in enumerate(paquetes):
+                origen = Path(paquete.localPkg())
+                nombre = f&quot;rpms/{indice:04d}-{paquete.name}-{paquete.version}-{paquete.release}.{paquete.arch}.rpm&quot;
+                salida = temporal / nombre
+                shutil.copyfile(origen, salida)
+                archivos.append({&quot;ruta&quot;: nombre, &quot;nevra&quot;: nevra(paquete), &quot;sha256&quot;: sha_archivo(salida), &quot;bytes&quot;: salida.stat().st_size, &quot;repositorio&quot;: paquete.reponame})
+        exigir(rpm_instalados() == antes, &quot;La RPMDB cambió durante la preparación&quot;)
+        manifiesto = {
+            &quot;esquema&quot;: ESQUEMA, &quot;proyecto&quot;: &quot;P003&quot;, &quot;lote&quot;: args.lote,
+            &quot;creado_utc&quot;: datetime.now(timezone.utc).isoformat(),
+            &quot;plataforma&quot;: perfil, &quot;repositorios&quot;: sorted(repos), &quot;politica&quot;: POLITICA,
+            &quot;linea_base&quot;: {&quot;paquetes&quot;: antes, &quot;sha256&quot;: huella_paquetes(antes)},
+            &quot;transaccion&quot;: transaccion, &quot;archivos&quot;: archivos,
+        }
+        validar_manifiesto(manifiesto)
+        crear_tar(destino, temporal, manifiesto)
+    resumen = {&quot;cambiado&quot;: True, &quot;estado&quot;: &quot;preparado&quot;, &quot;lote&quot;: args.lote, &quot;archivo&quot;: str(destino), &quot;sha256&quot;: sha_archivo(destino), &quot;instalar&quot;: len(transaccion[&quot;instalar&quot;]), &quot;retirar&quot;: len(transaccion[&quot;retirar&quot;])}
+    verificar_archivo(destino, resumen[&quot;sha256&quot;], args.lote)
+    return resumen
+
+
+def validar_autorizacion(args) -&gt; None:
+    exigir(args.autorizar is True, &quot;Falta --autorizar&quot;)
+    exigir(args.ambiente in {&quot;dev&quot;, &quot;qa&quot;}, &quot;Solo se admite DEV o QA&quot;)
+    exigir(bool(re.fullmatch(r&quot;[A-Za-z0-9][A-Za-z0-9._-]{2,79}&quot;, args.cambio)), &quot;Referencia de cambio inválida&quot;)
+    exigir(bool(SHA_GIT.fullmatch(args.revision)), &quot;Revisión Git de 40 caracteres requerida&quot;)
+    exigir(bool(re.fullmatch(r&quot;[0-9]+:[A-Za-z0-9][A-Za-z0-9._-]{0,79}&quot;, args.snapshot)), &quot;Referencia vmid:snapshot requerida&quot;)
+    if args.ambiente == &quot;qa&quot;:
+        exigir(bool(args.aprobacion_dev and args.aprobacion_dev.strip()), &quot;QA requiere la referencia de aprobación de DEV&quot;)
+
+
+def aplicar(args) -&gt; dict:
+    validar_autorizacion(args)
+    exigir_root()
+    ruta = Path(args.archivo)
+    proteger_artefacto(ruta)
+    manifiesto = verificar_archivo(ruta, args.sha256, args.lote)
+    actuales = rpm_instalados()
+    estado = estado_baseline(manifiesto, actuales)
+    if estado == &quot;aplicado&quot;:
+        return {
+            &quot;cambiado&quot;: False, &quot;estado&quot;: estado, &quot;lote&quot;: args.lote, &quot;sha256&quot;: args.sha256,
+            &quot;ambiente&quot;: args.ambiente, &quot;cambio&quot;: args.cambio, &quot;revision&quot;: args.revision,
+            &quot;snapshot&quot;: args.snapshot, &quot;aprobacion_dev&quot;: args.aprobacion_dev,
+            &quot;huella_rpm&quot;: huella_paquetes(actuales),
+        }
+    exigir(plataforma_actual() == manifiesto[&quot;plataforma&quot;], &quot;La plataforma no coincide con la preparación&quot;)
+    necesidad = sum(f[&quot;bytes&quot;] for f in manifiesto[&quot;archivos&quot;])
+    exigir(shutil.disk_usage(ruta.parent).free &gt; necesidad + 2 * 1024**3, &quot;Espacio insuficiente para extraer el lote y conservar margen&quot;)
+    with tempfile.TemporaryDirectory(prefix=&quot;.p003-aplicar-&quot;, dir=ruta.parent) as carpeta:
+        temporal = Path(carpeta)
+        extraer_archivo(ruta, temporal, manifiesto)
+        archivos = [str(temporal / f[&quot;ruta&quot;]) for f in manifiesto[&quot;archivos&quot;]]
+        with nueva_base() as base:
+            base.fill_sack(load_system_repo=True, load_available_repos=False)
+            paquetes = base.add_remote_rpms(archivos, strict=True)
+            exigir(sorted(nevra(p) for p in paquetes) == manifiesto[&quot;transaccion&quot;][&quot;instalar&quot;], &quot;Cabeceras RPM distintas al manifiesto&quot;)
+            verificar_firmas(base, paquetes)
+            for paquete in paquetes:
+                base.package_install(paquete, strict=True)
+            exigir(base.resolve(allow_erasing=False), &quot;No existe una transacción local aplicable&quot;)
+            exigir(transaccion_resuelta(base) == manifiesto[&quot;transaccion&quot;], &quot;La transacción local difiere de la aprobada&quot;)
+            exigir(rpm_instalados() == actuales, &quot;La RPMDB cambió antes de aplicar&quot;)
+            transaccion_id = base.do_transaction()
+    despues = rpm_instalados()
+    exigir(despues == paquetes_esperados(manifiesto), &quot;La transacción terminó con una RPMDB inesperada; revisar evidencia y recuperación&quot;)
+    return {&quot;cambiado&quot;: True, &quot;estado&quot;: &quot;aplicado&quot;, &quot;lote&quot;: args.lote, &quot;sha256&quot;: args.sha256, &quot;ambiente&quot;: args.ambiente, &quot;cambio&quot;: args.cambio, &quot;revision&quot;: args.revision, &quot;snapshot&quot;: args.snapshot, &quot;aprobacion_dev&quot;: args.aprobacion_dev, &quot;transaccion_id&quot;: transaccion_id, &quot;huella_rpm&quot;: huella_paquetes(despues)}
+
+
+def consultar(args) -&gt; dict:
+    manifiesto = verificar_archivo(Path(args.archivo), args.sha256, args.lote)
+    resultado = {&quot;cambiado&quot;: False, &quot;estado&quot;: &quot;verificado&quot;, &quot;lote&quot;: manifiesto[&quot;lote&quot;], &quot;sha256&quot;: args.sha256, &quot;instalar&quot;: len(manifiesto[&quot;transaccion&quot;][&quot;instalar&quot;]), &quot;retirar&quot;: len(manifiesto[&quot;transaccion&quot;][&quot;retirar&quot;])}
+    if args.accion == &quot;estado&quot;:
+        actuales = rpm_instalados()
+        resultado[&quot;estado&quot;] = estado_baseline(manifiesto, actuales)
+        resultado[&quot;huella_rpm&quot;] = huella_paquetes(actuales)
+        if args.requerir_aplicado:
+            exigir(resultado[&quot;estado&quot;] == &quot;aplicado&quot;, &quot;El lote todavía no está aplicado&quot;)
+        if args.exigir_kernel_actual:
+            import rpm
+            ts = rpm.TransactionSet()
+            versiones = [(str(p[&quot;epoch&quot;] or 0), str(p[&quot;version&quot;]), str(p[&quot;release&quot;]), str(p[&quot;arch&quot;])) for p in ts.dbMatch(&quot;name&quot;, &quot;kernel-core&quot;)]
+            exigir(bool(versiones), &quot;No se detectó kernel-core; validación de kernel no aplicable&quot;)
+            version = max(versiones, key=cmp_to_key(lambda a, b: rpm.labelCompare(a[:3], b[:3])))
+            esperado = f&quot;{version[1]}-{version[2]}.{version[3]}&quot;
+            resultado[&quot;kernel_esperado&quot;] = esperado
+            resultado[&quot;kernel_activo&quot;] = platform.release()
+            exigir(platform.release() == esperado, &quot;El kernel activo no es el kernel-core más reciente instalado&quot;)
+    if args.manifiesto:
+        resultado[&quot;manifiesto&quot;] = manifiesto
+    return resultado
+
+
+def parser() -&gt; argparse.ArgumentParser:
+    cli = argparse.ArgumentParser(description=__doc__)
+    acciones = cli.add_subparsers(dest=&quot;accion&quot;, required=True)
+    preparar_cli = acciones.add_parser(&quot;preparar&quot;, help=&quot;Resuelve seguridad y descarga RPMs; no los instala&quot;)
+    preparar_cli.add_argument(&quot;--lote&quot;, required=True)
+    preparar_cli.add_argument(&quot;--repos&quot;, required=True, help=&quot;IDs de repos separados por comas&quot;)
+    preparar_cli.add_argument(&quot;--salida&quot;, required=True)
+    preparar_cli.set_defaults(funcion=preparar)
+    for accion in (&quot;verificar&quot;, &quot;estado&quot;, &quot;aplicar&quot;):
+        sub = acciones.add_parser(accion)
+        sub.add_argument(&quot;--archivo&quot;, required=True)
+        sub.add_argument(&quot;--sha256&quot;, required=True)
+        sub.add_argument(&quot;--lote&quot;, required=True)
+        sub.add_argument(&quot;--manifiesto&quot;, action=&quot;store_true&quot;)
+        sub.set_defaults(funcion=consultar)
+        if accion == &quot;estado&quot;:
+            sub.add_argument(&quot;--requerir-aplicado&quot;, action=&quot;store_true&quot;)
+            sub.add_argument(&quot;--exigir-kernel-actual&quot;, action=&quot;store_true&quot;)
+        if accion == &quot;aplicar&quot;:
+            sub.add_argument(&quot;--autorizar&quot;, action=&quot;store_true&quot;)
+            sub.add_argument(&quot;--ambiente&quot;, required=True, choices=(&quot;dev&quot;, &quot;qa&quot;))
+            sub.add_argument(&quot;--cambio&quot;, required=True)
+            sub.add_argument(&quot;--revision&quot;, required=True)
+            sub.add_argument(&quot;--snapshot&quot;, required=True)
+            sub.add_argument(&quot;--aprobacion-dev&quot;, default=&quot;&quot;)
+            sub.set_defaults(funcion=aplicar)
+    return cli
+
+
+def main() -&gt; int:
+    args = parser().parse_args()
+    try:
+        with redirect_stdout(sys.stderr):
+            resultado = args.funcion(args)
+        print(json.dumps(resultado, sort_keys=True))
+        return 0
+    except Exception as exc:
+        print(json.dumps({&quot;estado&quot;: &quot;fallo&quot;, &quot;cambios_instalados&quot;: &quot;verificar&quot; if args.accion == &quot;aplicar&quot; else &quot;no_solicitados&quot;, &quot;error&quot;: str(exc)}), file=sys.stderr)
+        return 2
+
+
+if __name__ == &quot;__main__&quot;:
+    raise SystemExit(main())
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

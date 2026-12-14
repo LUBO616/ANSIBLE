@@ -1,0 +1,7 @@
+---
+p009_montaje: kv-lab
+p009_ruta: aplicaciones/demo
+p009_version: 1
+p009_campos_requeridos:
+  - usuario
+  - password

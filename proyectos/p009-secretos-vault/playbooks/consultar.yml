@@ -1,0 +1,109 @@
+---
+- name: P009 | Verificar acceso a una versión de secreto KVv2
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files:
+    - ../variables/ejemplo.yml
+  vars:
+    p009_url: "{{ lookup('ansible.builtin.env', 'VAULT_ADDR') }}"
+    p009_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
+    p009_ca: "{{ lookup('ansible.builtin.env', 'VAULT_CACERT') }}"
+  tasks:
+    - name: Validar parámetros públicos de consulta
+      ansible.builtin.assert:
+        that:
+          - p009_url is match('^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$')
+          - p009_montaje is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+          - p009_ruta is match('^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$')
+          - p009_version | type_debug == 'int'
+          - p009_version > 0
+          - p009_campos_requeridos is sequence
+          - p009_campos_requeridos is not string
+          - p009_campos_requeridos | length > 0
+        fail_msg: Se requiere URL HTTPS, ruta KVv2 válida y una versión explícita.
+
+    - name: Exigir token y CA desde la credencial del ejecutor
+      ansible.builtin.assert:
+        that:
+          - p009_token | length > 0
+          - p009_ca | length > 0
+        fail_msg: Faltan las variables de entorno de la credencial Vault.
+      no_log: true
+
+    - name: Consultar políticas del token sin exponerlo
+      ansible.builtin.uri:
+        url: "{{ p009_url }}/v1/auth/token/lookup-self"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ p009_token }}"
+        validate_certs: true
+        ca_path: "{{ p009_ca }}"
+        follow_redirects: none
+        use_proxy: false
+        use_netrc: false
+        status_code: 200
+        return_content: true
+        timeout: 15
+      register: p009_identidad
+      no_log: true
+      check_mode: false
+
+    - name: Impedir uso de token root
+      ansible.builtin.assert:
+        that:
+          - "'root' not in p009_identidad.json.data.policies"
+        fail_msg: Este proyecto exige un token de alcance limitado.
+      no_log: true
+
+    - name: Obtener la versión exacta del secreto
+      ansible.builtin.uri:
+        url: "{{ p009_url }}/v1/{{ p009_montaje }}/data/{{ p009_ruta }}?version={{ p009_version }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ p009_token }}"
+        validate_certs: true
+        ca_path: "{{ p009_ca }}"
+        follow_redirects: none
+        use_proxy: false
+        use_netrc: false
+        status_code: 200
+        return_content: true
+        timeout: 15
+      register: p009_secreto
+      no_log: true
+      check_mode: false
+
+    - name: Verificar vigencia y esquema sin mostrar valores
+      ansible.builtin.assert:
+        that:
+          - p009_secreto.json.data.metadata.version == p009_version
+          - not p009_secreto.json.data.metadata.destroyed
+          - p009_secreto.json.data.metadata.deletion_time == ''
+          - p009_secreto.json.data.data is mapping
+          - p009_campos_requeridos | difference(p009_secreto.json.data.data.keys() | list) | length == 0
+        fail_msg: La versión no está disponible o carece de los campos requeridos.
+      no_log: true
+
+    - name: Comprobar que los campos tienen valores utilizables
+      ansible.builtin.assert:
+        that:
+          - p009_secreto.json.data.data[item] is string
+          - p009_secreto.json.data.data[item] | length > 0
+      loop: "{{ p009_campos_requeridos }}"
+      no_log: true
+
+    - name: Publicar únicamente resultado de validación
+      ansible.builtin.set_stats:
+        data:
+          p009_acceso_validado: true
+          p009_version_validada: "{{ p009_version }}"
+          p009_numero_campos_validados: "{{ p009_campos_requeridos | length }}"
+        aggregate: false
+
+    - name: Retirar respuestas sensibles de las variables del trabajo
+      ansible.builtin.set_fact:
+        p009_secreto: {}
+        p009_identidad: {}
+      no_log: true

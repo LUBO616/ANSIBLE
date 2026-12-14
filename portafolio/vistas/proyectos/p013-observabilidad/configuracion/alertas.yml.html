@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>alertas.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p013-observabilidad/configuracion/alertas.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>alertas.yml</h1><pre class="codigo-fuente"><code>---
+groups:
+  - name: p013-laboratorio
+    rules:
+      - alert: NodoSinMetricas
+        expr: up{job=&quot;linux-laboratorio&quot;} == 0
+        for: 2m
+        labels:
+          severidad: critica
+        annotations:
+          summary: Sin metricas de {{ $labels.instance }}
+      - alert: MemoriaDisponibleBaja
+        expr: node_memory_MemAvailable_bytes{job=&quot;linux-laboratorio&quot;} / node_memory_MemTotal_bytes{job=&quot;linux-laboratorio&quot;}
+          &lt; 0.15
+        for: 5m
+        labels:
+          severidad: advertencia
+        annotations:
+          summary: Memoria disponible inferior al 15% en {{ $labels.instance }}
+      - alert: EspacioDisponibleBajo
+        expr: |-
+          (node_filesystem_avail_bytes{job=&quot;linux-laboratorio&quot;,fstype!~&quot;tmpfs|overlay|squashfs&quot;}
+          / node_filesystem_size_bytes{job=&quot;linux-laboratorio&quot;,fstype!~&quot;tmpfs|overlay|squashfs&quot;} &lt; 0.15)
+          and on(instance,device,mountpoint) (node_filesystem_readonly{job=&quot;linux-laboratorio&quot;} == 0)
+        for: 5m
+        labels:
+          severidad: advertencia
+        annotations:
+          summary: Espacio disponible inferior al 15% en {{ $labels.instance }} {{ $labels.mountpoint
+            }}
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

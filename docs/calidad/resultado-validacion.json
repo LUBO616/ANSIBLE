@@ -1,0 +1,136 @@
+{
+  "edicion": "2026.12",
+  "fecha": "2026-12-14",
+  "estado": "verificado_localmente",
+  "entorno": {
+    "python": "3.12.16",
+    "ansible_core": "2.16.19",
+    "ansible_lint": "24.12.2"
+  },
+  "controles": [
+    {
+      "control": "estructura",
+      "comando": "python herramientas/validar_repositorio.py",
+      "codigo_salida": 0,
+      "resultado": "aprobado",
+      "detalle": {
+        "archivos_verificados": {
+          "yaml": 88,
+          "json": 10,
+          "python": 22,
+          "markdown": 51
+        },
+        "errores": 0
+      }
+    },
+    {
+      "control": "pruebas_unitarias",
+      "comando": "python herramientas/ejecutar_pruebas.py",
+      "codigo_salida": 0,
+      "resultado": "aprobado",
+      "pruebas_ejecutadas": 72,
+      "suites": 8
+    },
+    {
+      "control": "sintaxis_ansible",
+      "comando": "python herramientas/comprobar_sintaxis.py",
+      "codigo_salida": 0,
+      "resultado": "aprobado",
+      "detalle": "Sintaxis: 32/32 playbooks correctos"
+    },
+    {
+      "control": "ansible_lint",
+      "comando": "ansible-lint --offline",
+      "codigo_salida": 0,
+      "resultado": "aprobado",
+      "perfil": "basic",
+      "detalle": "WARNING  Skipped installing collection dependencies due to running in offline mode.\n\nPassed: 0 failure(s), 0 warning(s) on 383 files. Profile 'basic' was required, but 'production' profile passed."
+    },
+    {
+      "control": "construccion_portal",
+      "comando": "python herramientas/construir_portafolio.py",
+      "codigo_salida": 0,
+      "resultado": "aprobado",
+      "detalle": "Portal construido: 179 vistas de documentos y código"
+    },
+    {
+      "control": "enlaces_portal",
+      "comando": "python herramientas/validar_portafolio.py",
+      "codigo_salida": 0,
+      "resultado": "aprobado",
+      "detalle": "Portal: 180 páginas, 1601 referencias locales, 0 fallos"
+    }
+  ],
+  "pruebas_runtime_locales": [
+    {
+      "caso": "p004_capturar",
+      "rc": 0,
+      "resultado_esperado": true,
+      "validado": true
+    },
+    {
+      "caso": "p004_sin_deriva",
+      "rc": 0,
+      "resultado_esperado": true,
+      "validado": true
+    },
+    {
+      "caso": "p004_con_deriva",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    },
+    {
+      "caso": "p004_reemplazo_rechazado",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    },
+    {
+      "caso": "p002_sin_autorizacion",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    },
+    {
+      "caso": "p005_sin_autorizacion",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    },
+    {
+      "caso": "p007_sin_autorizacion",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    },
+    {
+      "caso": "p010_sin_autorizacion",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    },
+    {
+      "caso": "p010_autorizacion_texto_rechazada",
+      "rc": 2,
+      "resultado_esperado": false,
+      "validado": true
+    }
+  ],
+  "interfaz": {
+    "tarjetas": 20,
+    "filtro_seguridad": 5,
+    "busqueda_p003": 1,
+    "estado_vacio": 1,
+    "animacion_pausada": true,
+    "ancho_movil": {
+      "viewport": 390,
+      "contenido": 390
+    },
+    "movimiento_reducido": true,
+    "errores_js": [],
+    "navegador": "133.0.6943.0"
+  },
+  "alcance": "Verificación del código y ejecuciones aisladas locales. Sin conexión a las VMs ni aplicación de parches.",
+  "pendiente": "Transacción DNF4 con RPM reales y ejecución de extremo a extremo con AAP, Vault, Proxmox, Concert y observabilidad."
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>capturar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../../index.html"><img src="../../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../../index.html#proyectos">Proyectos</a><a href="../../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../../index.html">LUBO616</a> / proyectos/p004-deteccion-desviaciones/playbooks/tareas/capturar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>capturar.yml</h1><pre class="codigo-fuente"><code>---
+- name: Validar nombres y rutas de evaluación
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname is match(&#x27;^[A-Za-z0-9_.-]{1,128}$&#x27;)
+      - p004_rutas is sequence
+      - p004_rutas is not string
+      - p004_rutas | length &gt; 0
+      - p004_rutas | unique | length == p004_rutas | length
+    fail_msg: Se requiere una lista única de rutas y un identificador simple.
+
+- name: Exigir rutas absolutas
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item is match(&#x27;^/[^\x00]+$&#x27;)
+  loop: &quot;{{ p004_rutas }}&quot;
+
+- name: Medir propiedades y suma SHA256 sin leer el contenido en los logs
+  ansible.builtin.stat:
+    path: &quot;{{ item }}&quot;
+    follow: false
+    checksum_algorithm: sha256
+    get_checksum: true
+    get_mime: false
+    get_attributes: false
+  loop: &quot;{{ p004_rutas | sort }}&quot;
+  register: p004_estadisticas
+
+- name: Inicializar manifiesto estable
+  ansible.builtin.set_fact:
+    p004_actual: []
+
+- name: Construir manifiesto de propiedades
+  ansible.builtin.set_fact:
+    p004_actual: &gt;-
+      {{ p004_actual + [{
+        &#x27;ruta&#x27;: item.item,
+        &#x27;existe&#x27;: item.stat.exists,
+        &#x27;archivo_regular&#x27;: item.stat.isreg | default(false),
+        &#x27;enlace&#x27;: item.stat.islnk | default(false),
+        &#x27;destino_enlace&#x27;: item.stat.lnk_source | default(&#x27;&#x27;),
+        &#x27;uid&#x27;: item.stat.uid | default(-1),
+        &#x27;gid&#x27;: item.stat.gid | default(-1),
+        &#x27;modo&#x27;: item.stat.mode | default(&#x27;&#x27;),
+        &#x27;sha256&#x27;: item.stat.checksum | default(&#x27;&#x27;)
+      }] }}
+  loop: &quot;{{ p004_estadisticas.results }}&quot;
+  loop_control:
+    label: &quot;{{ item.item }}&quot;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

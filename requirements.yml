@@ -1,0 +1,3 @@
+---
+# Los playbooks base usan ansible.builtin. P016 documenta su runtime EDA opcional.
+collections: []

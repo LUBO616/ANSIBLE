@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>00-preparar-lote.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/playbooks/00-preparar-lote.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>00-preparar-lote.yml</h1><pre class="codigo-fuente"><code>---
+- name: P003 | Resolver y empaquetar parches sin instalarlos
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  serial: 1
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar alcance
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Exigir preparación en un único DEV y repos explícitos
+      ansible.builtin.assert:
+        that:
+          - ambiente == &#x27;dev&#x27;
+          - ansible_play_hosts_all | length == 1
+          - autorizar_preparacion is boolean
+          - autorizar_preparacion
+          - p003_lote_id | default(&#x27;&#x27;) is match(&#x27;^P003-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$&#x27;)
+          - p003_repos is defined
+          - p003_repos is sequence and p003_repos is not string
+          - p003_repos | length &gt; 0
+          - p003_lote_archivo == &#x27;/var/lib/p003/artefactos/&#x27; ~ p003_lote_id ~ &#x27;.tar.gz&#x27;
+          - not ansible_check_mode
+        fail_msg: &quot;Prepare en un único DEV con repos aprobados y un identificador de lote nuevo.&quot;
+
+    - name: Verificar salud previa a la preparación
+      ansible.builtin.import_tasks: tareas/salud.yml
+  tasks:
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Crear almacenamiento privado para artefactos
+      ansible.builtin.file:
+        path: /var/lib/p003/artefactos
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0700&#x27;
+
+    - name: Preparar el lote de seguridad
+      ansible.builtin.command:
+        cmd: &gt;-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py preparar
+          --lote {{ p003_lote_id | quote }}
+          --repos {{ (p003_repos | join(&#x27;,&#x27;)) | quote }}
+          --salida {{ p003_lote_archivo | quote }}
+      register: p003_preparacion
+      changed_when: p003_preparacion.rc == 0
+
+    - name: Registrar identidad del artefacto
+      ansible.builtin.debug:
+        msg: &quot;{{ p003_preparacion.stdout | from_json }}&quot;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

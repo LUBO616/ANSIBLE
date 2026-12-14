@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>crear-dashboard.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p013-observabilidad/playbooks/crear-dashboard.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>crear-dashboard.yml</h1><pre class="codigo-fuente"><code>---
+- name: P013 | Crear dashboard sin sobrescribir uno existente
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Validar destino y autorizacion
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - not ansible_check_mode
+          - grafana_url | default(&#x27;&#x27;) is match(&#x27;^https://[A-Za-z0-9.:-]+(:[0-9]+)?$&#x27;)
+          - grafana_namespace | default(&#x27;default&#x27;) is match(&#x27;^[a-z0-9-]+$&#x27;)
+          - lookup(&#x27;ansible.builtin.env&#x27;, &#x27;GRAFANA_TOKEN&#x27;) | length &gt; 0
+      no_log: true
+    - name: Consultar dashboard por identificador
+      ansible.builtin.uri:
+        url: &gt;-
+          {{ grafana_url }}/apis/dashboard.grafana.app/v1/namespaces/{{ grafana_namespace | default(&#x27;default&#x27;)
+          }}/dashboards/p013-linux-laboratorio
+        headers:
+          Authorization: Bearer {{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;GRAFANA_TOKEN&#x27;) }}
+        validate_certs: true
+        follow_redirects: none
+        unredirected_headers:
+          - Authorization
+        status_code:
+          - 200
+          - 404
+      register: p013_existente
+      no_log: true
+    - name: Crear dashboard en la API versionada
+      ansible.builtin.uri:
+        url: &#x27;{{ grafana_url }}/apis/dashboard.grafana.app/v1/namespaces/{{ grafana_namespace | default(&#x27;&#x27;default&#x27;&#x27;)
+          }}/dashboards&#x27;
+        method: POST
+        headers:
+          Authorization: Bearer {{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;GRAFANA_TOKEN&#x27;) }}
+        body_format: json
+        body:
+          metadata:
+            name: p013-linux-laboratorio
+          spec: &#x27;{{ lookup(&#x27;&#x27;ansible.builtin.file&#x27;&#x27;, playbook_dir + &#x27;&#x27;/../grafana/dashboard.json&#x27;&#x27;) |
+            from_json }}&#x27;
+        validate_certs: true
+        follow_redirects: none
+        unredirected_headers:
+          - Authorization
+        status_code: 201
+      when: p013_existente.status == 404
+      changed_when: true
+      no_log: true
+    - name: Informar resultado
+      ansible.builtin.debug:
+        msg: &#x27;{{ &#x27;&#x27;Dashboard creado.&#x27;&#x27; if p013_existente.status == 404 else &#x27;&#x27;Dashboard existente conservado;
+          no se ha sobrescrito.&#x27;&#x27; }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

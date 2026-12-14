@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>preparar_solicitud.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p019-concert-aap/herramientas/preparar_solicitud.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>preparar_solicitud.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Adaptar una solicitud validada de Concert al contrato de lanzamiento P017.&quot;&quot;&quot;
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import uuid
+spec = importlib.util.spec_from_file_location(&quot;aap_api&quot;, Path(__file__).parents[2] / &quot;p017-cicd-aap/herramientas/aap_api.py&quot;)
+aap = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(aap)
+CAMPOS = {&quot;id_evento&quot;,&quot;id_cambio&quot;,&quot;ambiente&quot;,&quot;revision&quot;,&quot;lote_id&quot;,&quot;lote_sha256&quot;,&quot;snapshot_previo&quot;,&quot;aprobacion_dev&quot;}
+def transformar(entrada, mapa):
+    if not isinstance(entrada,dict) or set(entrada) != CAMPOS:
+        raise ValueError(&quot;La solicitud no corresponde al contrato Concert-AAP.&quot;)
+    if str(uuid.UUID(entrada[&quot;id_evento&quot;])) != entrada[&quot;id_evento&quot;]:
+        raise ValueError(&quot;ID de evento invalido.&quot;)
+    if mapa.get(&quot;esquema&quot;) != 1 or entrada[&quot;revision&quot;] != mapa.get(&quot;revision_aprobada&quot;):
+        raise ValueError(&quot;La revision recibida no esta aprobada por el mapa de integracion.&quot;)
+    ambiente = entrada[&quot;ambiente&quot;]
+    if ambiente not in (&quot;dev&quot;,&quot;qa&quot;):
+        raise ValueError(&quot;Ambiente no autorizado.&quot;)
+    politica = mapa[&quot;ambientes&quot;][ambiente]
+    parametros = {
+        &quot;p003_lote_id&quot;: entrada[&quot;lote_id&quot;],
+        &quot;p003_lote_sha256&quot;: entrada[&quot;lote_sha256&quot;],
+        &quot;p003_lote_archivo&quot;: &quot;/var/lib/p003/artefactos/&quot; + entrada[&quot;lote_id&quot;] + &quot;.tar.gz&quot;,
+        &quot;p003_snapshot_previo&quot;: entrada[&quot;snapshot_previo&quot;],
+    }
+    if ambiente == &quot;qa&quot;:
+        parametros[&quot;aprobacion_dev&quot;] = entrada[&quot;aprobacion_dev&quot;]
+    cfg={&quot;esquema&quot;:1,&quot;plantilla&quot;:politica[&quot;plantilla&quot;],&quot;inventario&quot;:politica[&quot;inventario&quot;],
+         &quot;proyecto&quot;:politica[&quot;proyecto&quot;],&quot;playbook&quot;:&quot;proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml&quot;,
+         &quot;revision&quot;:entrada[&quot;revision&quot;],&quot;ambiente&quot;:ambiente,&quot;limite&quot;:aap.HOSTS[ambiente],
+         &quot;id_cambio&quot;:entrada[&quot;id_cambio&quot;],&quot;parametros&quot;:parametros,&quot;id_evento&quot;:entrada[&quot;id_evento&quot;]}
+    return aap.validar_config(cfg)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument(&quot;--entrada&quot;,type=Path,required=True)
+    p.add_argument(&quot;--mapa&quot;,type=Path,required=True)
+    p.add_argument(&quot;--salida&quot;,type=Path,required=True)
+    args=p.parse_args()
+    cfg=transformar(json.loads(args.entrada.read_text()),json.loads(args.mapa.read_text()))
+    if not args.salida.is_absolute() or args.salida.resolve()!=args.salida:
+        raise ValueError(&quot;La salida debe ser una ruta absoluta sin enlaces.&quot;)
+    fd=os.open(args.salida,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,&quot;w&quot;) as f:
+        json.dump(cfg,f,indent=2,ensure_ascii=False)
+        f.write(&quot;\n&quot;)
+    print(json.dumps({&quot;preparado&quot;:True,&quot;ambiente&quot;:cfg[&quot;ambiente&quot;],&quot;id_cambio&quot;:cfg[&quot;id_cambio&quot;]}))
+if __name__==&quot;__main__&quot;:
+    try:
+        main()
+    except (ValueError,KeyError,OSError,TypeError) as exc:
+        raise SystemExit(&quot;ERROR: &quot;+str(exc))
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

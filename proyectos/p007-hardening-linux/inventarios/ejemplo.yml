@@ -1,0 +1,11 @@
+---
+all:
+  children:
+    laboratorio:
+      hosts:
+        nodo_dev:
+          ansible_host: 192.0.2.11
+          ambiente: dev
+      vars:
+        ansible_user: admin
+        ansible_python_interpreter: /usr/bin/python3

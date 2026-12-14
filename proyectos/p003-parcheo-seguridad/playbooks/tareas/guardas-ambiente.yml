@@ -1,0 +1,12 @@
+---
+- name: Exigir ambiente definido y selección de un solo ambiente
+  ansible.builtin.assert:
+    that:
+      - ambiente is defined
+      - ambiente | default('') in ['dev', 'qa']
+      - p003_ambiente_host | default('') == ambiente | default('')
+      - "ansible_play_hosts_all | difference(groups.get('p003_' ~ (ambiente | default('')), [])) | length == 0"
+      - ansible_facts.os_family == 'RedHat'
+      - ansible_facts.distribution_major_version == '10'
+      - ansible_facts.architecture == 'x86_64'
+    fail_msg: "Seleccione el inventario del ambiente y --limit p003_dev o p003_qa. Solo se admite EL10 x86_64."

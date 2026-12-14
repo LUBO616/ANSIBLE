@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P002 · Configuración base aditiva · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p002-configuracion-base/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p002-configuracion-base-aditiva">P002 · Configuración base aditiva</h1>
+<p><strong>Estado:</strong> implementación de referencia; validación de laboratorio pendiente.</p>
+<h2 id="objetivo">Objetivo</h2>
+<p>Establecer una identificación uniforme sin alterar cuentas, red, autenticación o repositorios. El proyecto administra dos archivos propios: un aviso en <code>/etc/motd.d/90-ansible-lab</code> y hechos locales JSON en <code>/etc/ansible/facts.d/ansible_lab.fact</code>. El segundo permite que los playbooks siguientes consulten la clasificación del activo.</p>
+<p>La configuración es aditiva y su reversión retira únicamente estos dos archivos. La presentación del aviso depende de la configuración PAM/MOTD de la distribución; los hechos locales constituyen la interfaz verificable del proyecto.</p>
+<h2 id="requisitos-y-entradas">Requisitos y entradas</h2>
+<p>Destinos de la familia Red Hat, Python 3, SSH y <code>sudo</code>. Ansible utiliza solamente módulos incluidos en <code>ansible-core</code>. Se debe reservar el nombre <code>ansible_lab.fact</code> para este proyecto y verificar que no exista contenido ajeno en las dos rutas administradas antes de la primera ejecución.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Ejemplo</th>
+<th>Condición</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>autorizar_cambios</code></td>
+<td><code>false</code></td>
+<td>Debe ser el booleano <code>true</code> para aplicar o retirar.</td>
+</tr>
+<tr>
+<td><code>p002_estado</code></td>
+<td><code>present</code></td>
+<td><code>present</code> configura; <code>absent</code> retira los archivos propios.</td>
+</tr>
+<tr>
+<td><code>p002_ambiente</code></td>
+<td><code>dev</code></td>
+<td>Solo <code>dev</code>, <code>qa</code> o <code>laboratorio</code>.</td>
+</tr>
+<tr>
+<td><code>p002_identificador_activo</code></td>
+<td><code>linux-lab-001</code></td>
+<td>Identificador estable, sin espacios.</td>
+</tr>
+<tr>
+<td><code>p002_responsable</code></td>
+<td><code>Equipo de laboratorio</code></td>
+<td>Texto descriptivo sin información confidencial.</td>
+</tr>
+</tbody>
+</table>
+<p>Las variables se mantienen por host si cada activo tiene un identificador distinto. El archivo de ejemplo debe copiarse a una ubicación privada; contiene autorización desactivada.</p>
+<h2 id="aplicacion">Aplicación</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/configurar.yml --limit nodo_dev -e @/ruta/privada/p002.yml -e '{&quot;autorizar_cambios&quot;: true}' --check --diff
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/configurar.yml --limit nodo_dev -e @/ruta/privada/p002.yml -e '{&quot;autorizar_cambios&quot;: true}'
+</code></pre>
+<p>El modo de comprobación revisa los cambios que Ansible puede predecir. La validación posterior de hechos se realiza durante la ejecución real. La cuenta utilizada para el trabajo debe tener capacidad de escritura únicamente en el alcance autorizado por la política de administración del laboratorio.</p>
+<h2 id="validacion">Validación</h2>
+<p>El segundo pase debe reportar <code>changed=0</code> para las tareas de configuración si las variables no cambiaron. Consultar <code>ansible_local.ansible_lab</code> mediante <code>setup</code> y comprobar el identificador, ambiente y responsable. Los archivos deben pertenecer a <code>root:root</code>, tener permisos <code>0644</code> y carecer del bit de ejecución.</p>
+<p>La prueba de reversión debe dejar intactos <code>/etc/motd</code>, el resto de <code>motd.d</code> y otros hechos locales.</p>
+<h2 id="reversion">Reversión</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/configurar.yml --limit nodo_dev -e @/ruta/privada/p002.yml -e '{&quot;autorizar_cambios&quot;: true, &quot;p002_estado&quot;: &quot;absent&quot;}'
+</code></pre>
+<p>La eliminación de los directorios contenedores no forma parte del procedimiento porque pueden ser compartidos con otras configuraciones. Si había archivos preexistentes con estos nombres, restaurar su respaldo independiente en lugar de utilizar este proyecto como propietario.</p>
+<h2 id="aap">AAP</h2>
+<p>Crear una plantilla con credencial de máquina y escalamiento a <code>root</code>, inventario DEV, revisión SCM fija y formulario para identificador y ambiente. Mantener <code>autorizar_cambios: false</code> como valor inicial y utilizar una aprobación de workflow para la ejecución que lo cambia. Separar QA en otra plantilla/inventario. No habilitar preguntas de ejecución que permitan sustituir el inventario accidentalmente.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_vars_facts.html#adding-custom-facts">Ansible: hechos locales y directorio facts.d</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/copy_module.html">Ansible: copy y atributos de archivo</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

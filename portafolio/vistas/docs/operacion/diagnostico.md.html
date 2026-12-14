@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diagnóstico de AAP y servicios del laboratorio · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/operacion/diagnostico.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="diagnostico-de-aap-y-servicios-del-laboratorio">Diagnóstico de AAP y servicios del laboratorio</h1>
+<h2 id="gateway-nombre-resuelto-en-el-host-fallo-dentro-del-contenedor">Gateway: nombre resuelto en el host, fallo dentro del contenedor</h2>
+<p>Un timeout durante el registro de servicios no demuestra un fallo de la base de datos. Comparar resolución y conectividad desde el host y desde los contenedores afectados. <code>myhostname</code> puede resolver el nombre local en el host mientras la ruta DNS usada por otro proceso falla.</p>
+<pre><code class="language-bash">hostname -f
+getent ahostsv4 aap01.ansible.test
+podman exec automation-gateway getent ahostsv4 aap01.ansible.test
+podman exec automation-gateway-proxy getent ahostsv4 aap01.ansible.test
+systemctl --user status automation-gateway automation-gateway-proxy --no-pager
+podman logs --tail 100 automation-gateway-proxy
+</code></pre>
+<p>En el laboratorio se estabilizó la resolución mediante una entrada local coherente con la IP del servidor. El nombre interno puede seguir siendo necesario aunque la UI se consulte por IP. Corregir la fuente de resolución utilizada por los contenedores y verificar respuesta HTTPS con una CA confiable antes de repetir la fase del instalador.</p>
+<p>Evitar reiniciar servicios mientras el instalador los modifica. Una repetición del instalador debe usar el inventario y las credenciales originales; no crear contraseñas nuevas para resolver un timeout. Revisar logs antes de compartirlos.</p>
+<h2 id="ejecucion-de-jobs-seleccion-de-red-rootless">Ejecución de jobs: selección de red rootless</h2>
+<p>La configuración heredada de <code>DEFAULT_CONTAINER_RUN_OPTIONS</code> en el laboratorio incluía <code>slirp4netns:enable_ipv6=true</code>. El host registró Podman 6.1.4 y disponibilidad de <code>pasta</code>. Se cambió la opción por <code>pasta</code> mediante la variable persistente del inventario del instalador y se repitieron las pruebas ad hoc.</p>
+<pre><code class="language-yaml">controller_extra_settings:
+  - setting: DEFAULT_CONTAINER_RUN_OPTIONS
+    value:
+      - --network
+      - pasta
+      - --security-opt
+      - label=level:s0:c100,c200
+</code></pre>
+<p>Este es un ajuste de la combinación observada, no una instrucción universal para todas las versiones de AAP o Podman. Antes de aplicarlo, comprobar los valores existentes y las recomendaciones del fabricante. No sobrescribir otras opciones de seguridad o conectividad sin revisarlas.</p>
+<h2 id="ssh-clave-aceptada-en-terminal-fallo-en-aap">SSH: clave aceptada en terminal, fallo en AAP</h2>
+<p>Comprobar el contenido completo de la clave privada, formato OpenSSH, salto de línea final, passphrase y credencial seleccionada. La carga en <code>ssh-agent</code> del usuario del host no garantiza que un job use esa identidad. Los errores de <code>libcrypto</code>, autenticación y host key corresponden a causas distintas; resolverlos por separado.</p>
+<p>Para validar conectividad, utilizar un job con <code>ansible.builtin.ping</code>. Para comprobar privilegio, usar <code>id -u</code> con <code>become</code> y registrar cero como UID esperado. Un módulo <code>command</code> puede marcar <code>changed</code> aunque consulte información; declarar <code>changed_when: false</code> en tareas de lectura.</p>
+<h2 id="concert-k3s-activo-comando-no-encontrado">Concert: k3s activo, comando no encontrado</h2>
+<p>El servicio puede estar activo aunque <code>sudo</code> no incluya <code>/usr/local/bin</code> en su PATH. La instalación registrada respondió al binario absoluto:</p>
+<pre><code class="language-bash">sudo /usr/local/bin/k3s kubectl get nodes
+sudo /usr/local/bin/k3s kubectl get pods -n concert-workflows
+</code></pre>
+<p>Un HTTP 303 confirma una redirección; no prueba el flujo completo de autenticación. Inspeccionar destino, puertos, SAN del certificado y funcionalidad desde la UI. Una lista de direcciones link-local para el hostname requiere revisar resolución antes de asumir que el servicio cayó.</p>
+<p>Referencias: <a href="https://docs.podman.io/en/latest/markdown/podman-network.1.html">red Podman</a>, <a href="https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7">documentación de AAP</a>, <a href="https://docs.k3s.io/cli">CLI K3s</a>.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

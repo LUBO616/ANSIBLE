@@ -1,0 +1,9 @@
+---
+- name: Validar identidad del lote y ruta de artefacto
+  ansible.builtin.assert:
+    that:
+      - p003_lote_id | default('') is match('^P003-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$')
+      - p003_lote_sha256 | default('') is match('^[0-9a-f]{64}$')
+      - p003_lote_archivo == '/var/lib/p003/artefactos/' ~ p003_lote_id ~ '.tar.gz'
+      - p003_directorio == '/var/lib/p003'
+    fail_msg: "Se requiere el lote aprobado, su SHA-256 y la ruta controlada de artefactos."

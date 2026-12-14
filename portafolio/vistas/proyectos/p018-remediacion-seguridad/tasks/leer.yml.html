@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leer.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p018-remediacion-seguridad/tasks/leer.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>leer.yml</h1><pre class="codigo-fuente"><code>---
+- name: Leer metadatos y sumas de archivos de politica
+  ansible.builtin.stat:
+    path: &#x27;{{ item.ruta }}&#x27;
+    follow: false
+    checksum_algorithm: sha256
+  loop:
+    - ruta: /etc/ssh/sshd_config
+      modo: &#x27;0600&#x27;
+    - ruta: /etc/crontab
+      modo: &#x27;0644&#x27;
+  register: p018_archivos
+- name: Exigir archivos regulares sin enlaces
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - not item.stat.islnk
+    fail_msg: La politica requiere sshd_config y crontab regulares; no se crean ni se sustituyen archivos.
+  loop: &#x27;{{ p018_archivos.results }}&#x27;
+  loop_control:
+    label: &#x27;{{ item.item.ruta }}&#x27;
+- name: Inicializar registro de metadatos actuales
+  ansible.builtin.set_fact:
+    p018_actual: []
+- name: Construir registro acotado de metadatos
+  ansible.builtin.set_fact:
+    p018_actual: &gt;-
+      {{ p018_actual + [{&#x27;ruta&#x27;: item.item.ruta, &#x27;modo&#x27;: item.stat.mode, &#x27;uid&#x27;: item.stat.uid, &#x27;gid&#x27;:
+      item.stat.gid, &#x27;sha256&#x27;: item.stat.checksum}] }}
+  loop: &#x27;{{ p018_archivos.results }}&#x27;
+  loop_control:
+    label: &#x27;{{ item.item.ruta }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

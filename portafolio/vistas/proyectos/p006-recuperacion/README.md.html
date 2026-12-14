@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P006 · Inspección y recuperación controlada · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p006-recuperacion/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p006-inspeccion-y-recuperacion-controlada">P006 · Inspección y recuperación controlada</h1>
+<p><strong>Estado:</strong> consulta API implementada; ejercicio de recuperación pendiente en VM de laboratorio.</p>
+<h2 id="objetivo">Objetivo</h2>
+<p>Separar la comprobación de un punto de recuperación de la autorización de restaurarlo. El playbook consulta el estado de una VM y su catálogo de snapshots a través de la API de Proxmox. Comprueba que exista exactamente el snapshot seleccionado y que no indique una operación incompleta. No ejecuta cambios en el hipervisor.</p>
+<p>La existencia de un snapshot no demuestra que todos los discos de la aplicación estén incluidos, que los datos sean consistentes ni que exista un respaldo independiente. Estas comprobaciones forman parte del <a href="procedimiento.md.html">procedimiento de recuperación</a>.</p>
+<h2 id="requisitos">Requisitos</h2>
+<ul>
+<li>Acceso HTTPS a Proxmox desde el ejecutor, con certificado verificable.</li>
+<li>Token API con privilegios de lectura necesarios sobre la VM, por ejemplo una asignación acotada de <code>PVEAuditor</code>. Revisar también los permisos efectivos del usuario y del token con separación de privilegios.</li>
+<li>VM de laboratorio, nombre del nodo y snapshot elegidos mediante el inventario operativo.</li>
+<li>El ejemplo usa el VMID <code>910</code>; no representa una VM existente.</li>
+</ul>
+<h2 id="entradas">Entradas</h2>
+<p>Variables de entorno del ejecutor: <code>PVE_URL</code> sin barra final, <code>PVE_TOKEN_ID</code>, <code>PVE_TOKEN_SECRET</code> y, si la CA no está en la confianza del sistema, <code>PVE_CA_FILE</code> con la ruta del certificado CA. El token no se pasa por la línea de comandos ni se escribe en el repositorio.</p>
+<p>Variables YAML: <code>p006_nodo</code>, <code>p006_vmid</code> de tipo entero y <code>p006_snapshot</code>. El archivo de ejemplo utiliza identificadores de documentación.</p>
+<pre><code class="language-bash">ansible-playbook -i inventarios/ejemplo.yml playbooks/inspeccionar.yml -e @/ruta/privada/p006.yml
+</code></pre>
+<p>El trabajo utiliza únicamente métodos GET y valida certificados TLS. Las respuestas completas se ocultan para proteger la cabecera de autenticación. El resumen revela solo VMID, nodo, estado, snapshot y resultado de inspección.</p>
+<h2 id="aap">AAP</h2>
+<p>Crear una credencial personalizada que inyecte las variables de entorno y el archivo CA al Execution Environment. La plantilla de inspección no necesita una credencial SSH ni <code>become</code>. Un nodo de aprobación puede consumir el resultado de inspección, pero el trabajo no concede por sí mismo autorización de retorno ni ejecuta <code>qm rollback</code>.</p>
+<p>El trabajo de restauración debe ser distinto y tener credenciales de mayor privilegio separadas. Para este alcance se utiliza el procedimiento operativo manual, que permite verificar el conjunto de discos y el estado apagado antes de una acción destructiva sobre los cambios posteriores al snapshot.</p>
+<h2 id="criterios-de-aceptacion">Criterios de aceptación</h2>
+<ol>
+<li>Con un token de lectura y una VM de pruebas, el catálogo responde sin exponer el token.</li>
+<li>Un snapshot inexistente hace fallar la inspección.</li>
+<li>Un snapshot en proceso se rechaza.</li>
+<li>La prueba operativa de recuperación se realiza sobre una VM desechable con un marcador de datos conocido.</li>
+<li>Se registran tiempo de recuperación, datos perdidos desde el punto seleccionado y validación funcional posterior.</li>
+</ol>
+<h2 id="limites-y-reversion">Límites y reversión</h2>
+<p>La consulta no necesita reversión. Restaurar un snapshot revierte datos posteriores y puede deshacer credenciales, configuraciones o identidades generadas desde su creación. Este proyecto no elimina VMs, volúmenes ni snapshots. No declara alta disponibilidad o recuperación ante pérdida física de almacenamiento.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://pve.proxmox.com/wiki/Proxmox_VE_API">Proxmox VE: API y autenticación</a>.</li>
+<li><a href="https://pve.proxmox.com/pve-docs/qm.1.html">Proxmox VE: qm y snapshots</a>.</li>
+<li><a href="https://pve.proxmox.com/pve-docs/chapter-vzdump.html">Proxmox VE: respaldos</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>desplegar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p005-despliegue-web/playbooks/desplegar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>desplegar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P005 | Liberar aplicación estática y validar respuesta
+  hosts: laboratorio
+  gather_facts: true
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  pre_tasks:
+    - name: Validar aprobación y parámetros del servicio
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - ansible_facts.service_mgr == &#x27;systemd&#x27;
+          - p005_release is match(&#x27;^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$&#x27;)
+          - p005_bind in [&#x27;127.0.0.1&#x27;, &#x27;0.0.0.0&#x27;]
+          - p005_exponer_red is boolean
+          - p005_bind == &#x27;127.0.0.1&#x27; or p005_exponer_red
+          - p005_puerto | type_debug == &#x27;int&#x27;
+          - p005_puerto &gt;= 1024
+          - p005_puerto &lt;= 65535
+        fail_msg: Se requiere aprobación explícita y parámetros válidos de laboratorio.
+
+    - name: Comprobar Python en una ruta fija
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, --version]
+      changed_when: false
+      check_mode: false
+
+    - name: Inspeccionar liberación activa
+      ansible.builtin.stat:
+        path: /srv/ansible-lab-web/current
+        follow: false
+      register: p005_anterior
+
+    - name: Proteger archivos ajenos al proyecto
+      ansible.builtin.assert:
+        that:
+          - &gt;-
+            not p005_anterior.stat.exists or
+            (p005_anterior.stat.islnk | default(false) and
+             p005_anterior.stat.lnk_source is match(&#x27;^/srv/ansible-lab-web/releases/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$&#x27;))
+        fail_msg: La ruta activa no corresponde a un enlace administrado por P005.
+
+    - name: Calcular contenido de la unidad
+      ansible.builtin.set_fact:
+        p005_unidad: &quot;{{ lookup(&#x27;ansible.builtin.template&#x27;, playbook_dir ~ &#x27;/../plantillas/ansible-lab-web.service.j2&#x27;) }}&quot;
+        p005_html: &quot;{{ lookup(&#x27;ansible.builtin.template&#x27;, playbook_dir ~ &#x27;/../plantillas/index.html.j2&#x27;) }}&quot;
+
+    - name: Revisar configuración previa del servicio
+      ansible.builtin.stat:
+        path: /etc/systemd/system/ansible-lab-web.service
+        checksum_algorithm: sha256
+      register: p005_servicio_previo
+
+    - name: Impedir reemplazo de una unidad distinta
+      ansible.builtin.assert:
+        that:
+          - not p005_servicio_previo.stat.exists or p005_servicio_previo.stat.checksum == p005_unidad | hash(&#x27;sha256&#x27;)
+        fail_msg: La unidad existente difiere. Un cambio de puerto o bind necesita una intervención independiente.
+
+    - name: Revisar contenido de una versión ya creada
+      ansible.builtin.stat:
+        path: &quot;/srv/ansible-lab-web/releases/{{ p005_release }}/index.html&quot;
+        checksum_algorithm: sha256
+      register: p005_version_previa
+
+    - name: Exigir versiones inmutables
+      ansible.builtin.assert:
+        that:
+          - not p005_version_previa.stat.exists or p005_version_previa.stat.checksum == p005_html | hash(&#x27;sha256&#x27;)
+        fail_msg: El identificador de versión ya tiene otro contenido. Utilizar una versión nueva.
+
+  tasks:
+    - name: Crear directorio de la liberación
+      ansible.builtin.file:
+        path: &quot;/srv/ansible-lab-web/releases/{{ p005_release }}&quot;
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0755&#x27;
+
+    - name: Publicar contenido de la versión
+      ansible.builtin.copy:
+        content: &quot;{{ p005_html }}&quot;
+        dest: &quot;/srv/ansible-lab-web/releases/{{ p005_release }}/index.html&quot;
+        owner: root
+        group: root
+        mode: &#x27;0644&#x27;
+
+    - name: Instalar unidad exclusiva del laboratorio
+      ansible.builtin.copy:
+        content: &quot;{{ p005_unidad }}&quot;
+        dest: /etc/systemd/system/ansible-lab-web.service
+        owner: root
+        group: root
+        mode: &#x27;0644&#x27;
+
+    - name: Activar versión con retorno ante falla
+      block:
+        - name: Actualizar enlace de versión activa
+          ansible.builtin.file:
+            src: &quot;/srv/ansible-lab-web/releases/{{ p005_release }}&quot;
+            dest: /srv/ansible-lab-web/current
+            state: link
+            owner: root
+            group: root
+            force: true
+          register: p005_cambio_enlace
+
+        - name: Iniciar servicio con la versión seleccionada
+          ansible.builtin.systemd_service:
+            name: ansible-lab-web
+            enabled: true
+            daemon_reload: true
+            state: &quot;{{ &#x27;restarted&#x27; if p005_cambio_enlace.changed else &#x27;started&#x27; }}&quot;
+          when: not ansible_check_mode
+
+        - name: Esperar respuesta HTTP local
+          ansible.builtin.uri:
+            url: &quot;http://127.0.0.1:{{ p005_puerto }}/&quot;
+            return_content: true
+            use_proxy: false
+            timeout: 5
+            status_code: 200
+          register: p005_http
+          until: p005_http.status | default(0) == 200
+          retries: 6
+          delay: 2
+          when: not ansible_check_mode
+
+        - name: Verificar que responde la versión solicitada
+          ansible.builtin.assert:
+            that:
+              - &quot;(&#x27;ANSIBLE-LAB-RELEASE=&#x27; ~ p005_release) in p005_http.content&quot;
+          when: not ansible_check_mode
+      rescue:
+        - name: Recuperar enlace anterior si existía
+          ansible.builtin.file:
+            src: &quot;{{ p005_anterior.stat.lnk_source }}&quot;
+            dest: /srv/ansible-lab-web/current
+            state: link
+            force: true
+          when: p005_anterior.stat.exists
+
+        - name: Reiniciar la liberación anterior
+          ansible.builtin.systemd_service:
+            name: ansible-lab-web
+            state: restarted
+            daemon_reload: true
+          when: p005_anterior.stat.exists
+
+        - name: Detener servicio si era la primera liberación
+          ansible.builtin.systemd_service:
+            name: ansible-lab-web
+            state: stopped
+            enabled: false
+          when: not p005_anterior.stat.exists
+
+        - name: Retirar enlace de la primera liberación fallida
+          ansible.builtin.file:
+            path: /srv/ansible-lab-web/current
+            state: absent
+          when: not p005_anterior.stat.exists
+
+        - name: Reportar liberación rechazada
+          ansible.builtin.fail:
+            msg: Falló la verificación. Se ejecutó el retorno al estado anterior; verificar su salud antes de continuar.
+
+    - name: Publicar resultado sin contenidos del servidor
+      ansible.builtin.set_stats:
+        data:
+          p005_release: &quot;{{ p005_release }}&quot;
+          p005_sha256: &quot;{{ p005_html | hash(&#x27;sha256&#x27;) }}&quot;
+        aggregate: false
+      when: not ansible_check_mode
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

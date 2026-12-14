@@ -1,0 +1,12 @@
+{
+  "esquema": 1,
+  "plantilla": 1,
+  "inventario": 1,
+  "proyecto": 1,
+  "playbook": "proyectos/p017-cicd-aap/playbooks/ejemplo-versionado.yml",
+  "revision": "",
+  "ambiente": "dev",
+  "limite": "dev01.lab",
+  "id_cambio": "LAB-P017-001",
+  "parametros": {}
+}

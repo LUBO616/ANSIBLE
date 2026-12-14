@@ -1,0 +1,23 @@
+# ANSIBLE-P005: servicio exclusivo del laboratorio
+[Unit]
+Description=ANSIBLE P005 - Aplicacion web de laboratorio
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/srv/ansible-lab-web/current
+ExecStart=/usr/bin/python3 -m http.server {{ p005_puerto }} --bind {{ p005_bind }}
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

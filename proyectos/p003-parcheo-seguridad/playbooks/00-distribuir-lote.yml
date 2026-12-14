@@ -1,0 +1,56 @@
+---
+- name: P003 | Descargar el artefacto aprobado sin aplicar paquetes
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar alcance
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Validar lote
+      ansible.builtin.import_tasks: tareas/guardas-lote.yml
+
+    - name: Exigir descarga autorizada y HTTPS
+      ansible.builtin.assert:
+        that:
+          - autorizar_descarga is boolean
+          - autorizar_descarga
+          - p003_lote_url | default('') is match('^https://[^/@]+/')
+          - not ansible_check_mode
+        fail_msg: "Configure un repositorio HTTPS de artefactos y el SHA-256 aprobado."
+  tasks:
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Crear almacenamiento privado para artefactos
+      ansible.builtin.file:
+        path: /var/lib/p003/artefactos
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Descargar y verificar el archivo completo
+      ansible.builtin.get_url:
+        url: "{{ p003_lote_url }}"
+        dest: "{{ p003_lote_archivo }}"
+        checksum: "sha256:{{ p003_lote_sha256 }}"
+        headers: "{{ p003_cabeceras_artefactos | default({}) }}"
+        validate_certs: true
+        owner: root
+        group: root
+        mode: '0600'
+        timeout: 120
+      no_log: true
+
+    - name: Verificar contenido y línea base destino
+      ansible.builtin.command:
+        cmd: >-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py estado
+          --archivo {{ p003_lote_archivo | quote }}
+          --sha256 {{ p003_lote_sha256 | quote }}
+          --lote {{ p003_lote_id | quote }}
+      changed_when: false

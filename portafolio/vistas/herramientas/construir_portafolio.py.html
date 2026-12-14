@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>construir_portafolio.py · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / herramientas/construir_portafolio.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>construir_portafolio.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Construye vistas HTML locales de documentos y código, sin dependencias web.&quot;&quot;&quot;
+from __future__ import annotations
+
+import html
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+from urllib.parse import unquote, urlsplit
+
+import markdown
+
+RAIZ = Path(__file__).resolve().parents[1]
+PORTAL = RAIZ / &quot;portafolio&quot;
+OMITIR = {&quot;.git&quot;, &quot;.venv&quot;, &quot;venv&quot;, &quot;__pycache__&quot;, &quot;.ansible&quot;, &quot;.cache&quot;, &quot;salidas&quot;, &quot;portafolio&quot;}
+EXTENSIONES = {&quot;.md&quot;, &quot;.yml&quot;, &quot;.yaml&quot;, &quot;.json&quot;, &quot;.py&quot;, &quot;.sh&quot;, &quot;.hcl&quot;, &quot;.j2&quot;, &quot;.cfg&quot;, &quot;.txt&quot;, &quot;.container&quot;, &quot;.service&quot;, &quot;.example&quot;}
+
+
+def relativo(destino, origen):
+    return Path(os.path.relpath(destino, origen.parent)).as_posix()
+
+
+def construir():
+    vistas = PORTAL / &quot;vistas&quot;
+    if vistas.exists():
+        shutil.rmtree(vistas)
+    vistas.mkdir()
+    medios = PORTAL / &quot;medios&quot;
+    if medios.exists():
+        shutil.rmtree(medios)
+    shutil.copytree(RAIZ / &quot;recursos&quot;, medios, dirs_exist_ok=True)
+    catalogo = json.loads((RAIZ / &quot;catalogo.json&quot;).read_text())
+    (PORTAL / &quot;activos/catalogo.js&quot;).write_text(
+        &#x27;&quot;use strict&quot;;\nwindow.CATALOGO = &#x27; + json.dumps(catalogo, ensure_ascii=False, indent=2) + &#x27;;\n&#x27;
+    )
+    fuentes = []
+    for ruta in sorted(RAIZ.rglob(&quot;*&quot;)):
+        if not ruta.is_file() or OMITIR.intersection(ruta.relative_to(RAIZ).parts):
+            continue
+        if ruta.suffix in EXTENSIONES or ruta.name == &quot;LICENSE&quot;:
+            fuentes.append(ruta)
+    salidas = {ruta: vistas / (str(ruta.relative_to(RAIZ)) + &quot;.html&quot;) for ruta in fuentes}
+    for fuente, salida in salidas.items():
+        texto = fuente.read_text(encoding=&quot;utf-8&quot;)
+        es_markdown = fuente.suffix == &quot;.md&quot;
+        if es_markdown:
+            # En la vista de lectura se utiliza la portada estática.
+            texto = texto.replace(&quot;recursos/animaciones/portada.gif&quot;, &quot;recursos/imagenes/portada.png&quot;)
+            if fuente.name in {&quot;README.md&quot;, &quot;README-sin-animacion.md&quot;} and fuente.parent == RAIZ:
+                texto = texto.replace(&#x27;&lt;div align=&quot;center&quot;&gt;&#x27;, &#x27;&#x27;).replace(&#x27;&lt;/div&gt;&#x27;, &#x27;&#x27;)
+            cuerpo = markdown.markdown(texto, extensions=[&quot;fenced_code&quot;, &quot;tables&quot;, &quot;toc&quot;, &quot;sane_lists&quot;])
+            if fuente in {RAIZ / &quot;README.md&quot;, RAIZ / &quot;README-sin-animacion.md&quot;, RAIZ / &quot;docs/arquitectura/laboratorio.md&quot;}:
+                diagrama = relativo(medios / &quot;imagenes/arquitectura.svg&quot;, salida)
+                cuerpo = re.sub(r&#x27;&lt;pre&gt;&lt;code class=&quot;language-mermaid&quot;&gt;.*?&lt;/code&gt;&lt;/pre&gt;&#x27;,
+                                f&#x27;&lt;img src=&quot;{diagrama}&quot; alt=&quot;Arquitectura DEV a QA&quot;&gt;&#x27;, cuerpo, flags=re.S)
+            if fuente == RAIZ / &quot;proyectos/p003-parcheo-seguridad/README.md&quot;:
+                diagrama = relativo(medios / &quot;imagenes/p003-flujo.svg&quot;, salida)
+                cuerpo = re.sub(r&#x27;&lt;pre&gt;&lt;code class=&quot;language-mermaid&quot;&gt;.*?&lt;/code&gt;&lt;/pre&gt;&#x27;,
+                                f&#x27;&lt;img src=&quot;{diagrama}&quot; alt=&quot;Flujo P003 con aprobación y recuperación&quot;&gt;&#x27;, cuerpo, flags=re.S)
+        else:
+            cuerpo = f&#x27;&lt;h1&gt;{html.escape(fuente.name)}&lt;/h1&gt;&lt;pre class=&quot;codigo-fuente&quot;&gt;&lt;code&gt;{html.escape(texto)}&lt;/code&gt;&lt;/pre&gt;&#x27;
+
+        def reescribir(coincidencia):
+            atributo, comilla, destino = coincidencia.group(1, 2, 3)
+            partes = urlsplit(html.unescape(destino))
+            if partes.scheme or partes.netloc or not partes.path:
+                return coincidencia.group(0)
+            objetivo = (fuente.parent / unquote(partes.path)).resolve()
+            if objetivo.is_dir() and (objetivo / &quot;README.md&quot;).is_file():
+                objetivo = objetivo / &quot;README.md&quot;
+            if objetivo in salidas:
+                nuevo = relativo(salidas[objetivo], salida)
+            elif objetivo.is_relative_to(RAIZ / &quot;recursos&quot;):
+                nuevo = relativo(medios / objetivo.relative_to(RAIZ / &quot;recursos&quot;), salida)
+            elif objetivo == PORTAL / &quot;index.html&quot;:
+                nuevo = relativo(objetivo, salida)
+            else:
+                return coincidencia.group(0)
+            if partes.fragment:
+                nuevo += &quot;#&quot; + partes.fragment
+            return f&#x27;{atributo}={comilla}{html.escape(nuevo, quote=True)}{comilla}&#x27;
+
+        if es_markdown:
+            cuerpo = re.sub(r&#x27;(href|src)=([\&quot;\&#x27;])(.*?)\2&#x27;, reescribir, cuerpo)
+        ruta_fuente = fuente.relative_to(RAIZ).as_posix()
+        titulo = re.search(r&quot;^#\s+(.+)$&quot;, texto, re.M)
+        titulo = titulo.group(1) if titulo and es_markdown else fuente.name
+        enlaces = (
+            relativo(PORTAL / &quot;index.html&quot;, salida),
+            relativo(PORTAL / &quot;activos/estilo.css&quot;, salida),
+            relativo(PORTAL / &quot;activos/favicon.svg&quot;, salida),
+        )
+        indice, estilo, favicon = map(lambda s: html.escape(s, quote=True), enlaces)
+        etiqueta = &quot;DOCUMENTACIÓN&quot; if es_markdown else &quot;CÓDIGO DE REFERENCIA&quot;
+        documento = f&#x27;&#x27;&#x27;&lt;!doctype html&gt;
+&lt;html lang=&quot;es&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;&lt;title&gt;{html.escape(titulo)} · ANSIBLE LAB&lt;/title&gt;&lt;link rel=&quot;icon&quot; href=&quot;{favicon}&quot; type=&quot;image/svg+xml&quot;&gt;&lt;link rel=&quot;stylesheet&quot; href=&quot;{estilo}&quot;&gt;&lt;/head&gt;&lt;body&gt;
+&lt;header class=&quot;cabecera&quot;&gt;&lt;a class=&quot;marca&quot; href=&quot;{indice}&quot;&gt;&lt;img src=&quot;{favicon}&quot; width=&quot;32&quot; height=&quot;32&quot; alt=&quot;&quot;&gt;&lt;span&gt;ANSIBLE / LAB&lt;/span&gt;&lt;/a&gt;&lt;nav aria-label=&quot;Documentación&quot;&gt;&lt;a href=&quot;{indice}#proyectos&quot;&gt;Proyectos&lt;/a&gt;&lt;a href=&quot;{indice}#laboratorio&quot;&gt;Laboratorio&lt;/a&gt;&lt;/nav&gt;&lt;/header&gt;
+&lt;main class=&quot;documento&quot;&gt;&lt;p class=&quot;migas&quot;&gt;&lt;a href=&quot;{indice}&quot;&gt;LUBO616&lt;/a&gt; / {html.escape(ruta_fuente)}&lt;/p&gt;&lt;div class=&quot;informe-proyecto&quot;&gt;&lt;span&gt;{etiqueta}&lt;/span&gt;&lt;span&gt;EDICIÓN 2026.12&lt;/span&gt;&lt;/div&gt;&lt;article class=&quot;lectura&quot;&gt;{cuerpo}&lt;/article&gt;&lt;/main&gt;
+&lt;footer class=&quot;pie contenedor&quot;&gt;&lt;strong&gt;Ángel Lubo · LUBO616&lt;/strong&gt;&lt;a href=&quot;{indice}&quot;&gt;Volver al portafolio ↑&lt;/a&gt;&lt;small&gt;Automatización con control&lt;/small&gt;&lt;/footer&gt;&lt;/body&gt;&lt;/html&gt;\n&#x27;&#x27;&#x27;
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        salida.write_text(documento, encoding=&quot;utf-8&quot;)
+    print(f&quot;Portal construido: {len(salidas)} vistas de documentos y código&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    construir()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

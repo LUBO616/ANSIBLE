@@ -1,0 +1,6 @@
+---
+autorizar_cambios: false
+p005_release: v1.0.0
+p005_bind: 127.0.0.1
+p005_puerto: 8088
+p005_exponer_red: false

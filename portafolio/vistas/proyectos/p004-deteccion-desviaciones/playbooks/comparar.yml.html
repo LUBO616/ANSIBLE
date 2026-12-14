@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>comparar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p004-deteccion-desviaciones/playbooks/comparar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>comparar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P004 | Detectar desviaciones frente a referencia
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Consultar estado actual
+      ansible.builtin.import_tasks: tareas/capturar.yml
+
+    - name: Cargar referencia privada desde el ejecutor
+      ansible.builtin.set_fact:
+        p004_base: &quot;{{ lookup(&#x27;ansible.builtin.file&#x27;, p004_directorio_base ~ &#x27;/&#x27; ~ inventory_hostname ~ &#x27;.json&#x27;) | from_json }}&quot;
+
+    - name: Validar esquema y alcance de la comparación
+      ansible.builtin.assert:
+        that:
+          - p004_base.esquema == 1
+          - p004_base.activo == inventory_hostname
+          - p004_base.archivos | map(attribute=&#x27;ruta&#x27;) | sort | list == p004_rutas | sort | list
+          - p004_fallar_con_desviaciones is boolean
+        fail_msg: La base debe pertenecer al mismo activo y cubrir exactamente las mismas rutas.
+
+    - name: Calcular diferencias
+      ansible.builtin.set_fact:
+        p004_diferencias:
+          estado_actual_distinto: &quot;{{ p004_actual | difference(p004_base.archivos) }}&quot;
+          referencia_no_coincidente: &quot;{{ p004_base.archivos | difference(p004_actual) }}&quot;
+
+    - name: Crear directorio privado de informes
+      ansible.builtin.file:
+        path: &quot;{{ p004_directorio_informes }}&quot;
+        state: directory
+        mode: &#x27;0700&#x27;
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Guardar informe de comparación
+      ansible.builtin.copy:
+        dest: &quot;{{ p004_directorio_informes }}/{{ inventory_hostname }}.json&quot;
+        content: &quot;{{ {&#x27;activo&#x27;: inventory_hostname, &#x27;diferencias&#x27;: p004_diferencias} | to_nice_json }}
+&quot;
+        mode: &#x27;0600&#x27;
+      delegate_to: localhost
+      become: false
+
+    - name: Registrar número de rutas distintas
+      ansible.builtin.set_stats:
+        data:
+          p004_rutas_distintas: &quot;{{ p004_diferencias.estado_actual_distinto | length }}&quot;
+        aggregate: true
+        per_host: false
+
+    - name: Aplicar criterio de cumplimiento de la referencia
+      ansible.builtin.assert:
+        that:
+          - not p004_fallar_con_desviaciones or p004_diferencias.estado_actual_distinto | length == 0
+        fail_msg: Se encontraron desviaciones. El informe se conservó; no se aplicó remediación.
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

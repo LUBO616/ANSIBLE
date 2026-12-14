@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>test_eventos.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p016-event-driven-ansible/tests/test_eventos.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>test_eventos.py</h1><pre class="codigo-fuente"><code>import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+S = importlib.util.spec_from_file_location(&quot;eventos&quot;, Path(__file__).parents[1] / &quot;fuentes/eventos_locales.py&quot;)
+M = importlib.util.module_from_spec(S)
+S.loader.exec_module(M)
+class TestEventos(unittest.TestCase):
+    def setUp(self):
+        self.key = b&quot;clave-sintetica-de-pruebas-32bytes&quot;
+        self.evento = {&quot;id&quot;:&quot;00000000-0000-4000-8000-000000000001&quot;, &quot;instante&quot;:1000,
+                       &quot;tipo&quot;:&quot;servicio_inactivo&quot;, &quot;entorno&quot;:&quot;dev&quot;, &quot;servicio&quot;:&quot;lab-web.service&quot;}
+    def test_firma_valida(self):
+        self.assertEqual(M.validar(M.firmar(self.evento, self.key), self.key, 1001), self.evento)
+    def test_rechaza_alteracion(self):
+        sobre=M.firmar(self.evento,self.key)
+        sobre[&quot;evento&quot;][&quot;entorno&quot;]=&quot;qa&quot;
+        with self.assertRaises(ValueError):
+            M.validar(sobre,self.key,1001)
+    def test_rechaza_evento_vencido(self):
+        with self.assertRaises(ValueError):
+            M.validar(M.firmar(self.evento,self.key),self.key,1400)
+    def test_deduplicacion_persistente(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta=Path(d)/&quot;estado.sqlite&quot;
+            db=M.abrir_estado(ruta)
+            self.assertTrue(M.aceptar(db,self.evento))
+            db.close()
+            db=M.abrir_estado(ruta)
+            self.assertFalse(M.aceptar(db,self.evento))
+            db.close()
+    def test_rechaza_servicio_no_permitido(self):
+        self.evento[&quot;servicio&quot;]=&quot;sshd.service&quot;
+        with self.assertRaises(ValueError):
+            M.validar(M.firmar(self.evento,self.key),self.key,1001)
+if __name__ == &quot;__main__&quot;:
+    unittest.main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

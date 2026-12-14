@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>eventos_locales.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p016-event-driven-ansible/fuentes/eventos_locales.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>eventos_locales.py</h1><pre class="codigo-fuente"><code>&quot;&quot;&quot;Fuente EDA local con HMAC, caducidad y deduplicacion persistente.&quot;&quot;&quot;
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import sqlite3
+import time
+import uuid
+
+def clave_entorno():
+    try:
+        clave = bytes.fromhex(os.environ.get(&quot;EVENTOS_HMAC_KEY&quot;, &quot;&quot;))
+    except ValueError as exc:
+        raise ValueError(&quot;EVENTOS_HMAC_KEY debe ser hexadecimal.&quot;) from exc
+    if len(clave) &lt; 32:
+        raise ValueError(&quot;Se requiere una clave HMAC de al menos 32 bytes.&quot;)
+    return clave
+
+def canonico(evento):
+    return json.dumps(evento, sort_keys=True, separators=(&quot;,&quot;, &quot;:&quot;), ensure_ascii=False).encode()
+
+def firmar(evento, clave):
+    return {&quot;evento&quot;: evento, &quot;firma&quot;: hmac.new(clave, canonico(evento), hashlib.sha256).hexdigest()}
+
+def validar(sobre, clave, ahora=None):
+    ahora = int(time.time()) if ahora is None else ahora
+    if not isinstance(sobre, dict) or set(sobre) != {&quot;evento&quot;, &quot;firma&quot;}:
+        raise ValueError(&quot;Sobre incompatible.&quot;)
+    e = sobre[&quot;evento&quot;]
+    if not isinstance(e, dict) or set(e) != {&quot;id&quot;, &quot;instante&quot;, &quot;tipo&quot;, &quot;entorno&quot;, &quot;servicio&quot;}:
+        raise ValueError(&quot;Campos del evento incompatibles.&quot;)
+    if not isinstance(sobre[&quot;firma&quot;], str) or not hmac.compare_digest(firmar(e, clave)[&quot;firma&quot;], sobre[&quot;firma&quot;]):
+        raise ValueError(&quot;Firma invalida.&quot;)
+    if str(uuid.UUID(e[&quot;id&quot;])) != e[&quot;id&quot;]:
+        raise ValueError(&quot;Identificador no canonico.&quot;)
+    if type(e[&quot;instante&quot;]) is not int or not -30 &lt;= ahora - e[&quot;instante&quot;] &lt;= 300:
+        raise ValueError(&quot;Evento vencido o adelantado.&quot;)
+    if (e[&quot;tipo&quot;], e[&quot;entorno&quot;], e[&quot;servicio&quot;]) != (&quot;servicio_inactivo&quot;, &quot;dev&quot;, &quot;lab-web.service&quot;):
+        raise ValueError(&quot;Evento fuera del alcance permitido.&quot;)
+    return e
+
+def abrir_estado(ruta):
+    p = Path(ruta)
+    if not p.is_absolute() or p.resolve() != p or not p.parent.is_dir():
+        raise ValueError(&quot;Estado requiere una ruta absoluta y padre existente sin enlaces.&quot;)
+    if p.parent.stat().st_mode &amp; 0o077:
+        raise ValueError(&quot;El directorio de estado debe ser privado (0700).&quot;)
+    if not p.exists():
+        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+    if p.stat().st_mode &amp; 0o077:
+        raise ValueError(&quot;El archivo de estado debe ser privado (0600).&quot;)
+    db = sqlite3.connect(p)
+    db.execute(&quot;CREATE TABLE IF NOT EXISTS eventos (id TEXT PRIMARY KEY, instante INTEGER NOT NULL)&quot;)
+    return db
+
+def aceptar(db, evento):
+    with db:
+        cursor = db.execute(&quot;INSERT OR IGNORE INTO eventos VALUES (?, ?)&quot;, (evento[&quot;id&quot;], evento[&quot;instante&quot;]))
+        return cursor.rowcount == 1
+
+async def main(queue: asyncio.Queue, args: dict):
+    archivo = Path(args[&quot;archivo&quot;])
+    if not archivo.is_absolute() or archivo.resolve() != archivo or not archivo.is_file():
+        raise ValueError(&quot;Archivo de eventos invalido.&quot;)
+    if archivo.stat().st_mode &amp; 0o077 or archivo.stat().st_size &gt; 1024 * 1024:
+        raise ValueError(&quot;El archivo debe ser privado y menor que 1 MiB.&quot;)
+    clave = clave_entorno()
+    db = abrir_estado(args[&quot;estado&quot;])
+    try:
+        with archivo.open() as entrada:
+            for numero, linea in enumerate(entrada, 1):
+                if numero &gt; 100 or len(linea) &gt; 8192:
+                    raise ValueError(&quot;Limite de eventos excedido.&quot;)
+                evento = validar(json.loads(linea), clave)
+                if aceptar(db, evento):
+                    await queue.put(evento)
+                    await asyncio.sleep(0)
+    finally:
+        db.close()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

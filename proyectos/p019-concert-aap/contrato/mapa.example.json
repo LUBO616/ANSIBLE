@@ -1,0 +1,16 @@
+{
+  "esquema": 1,
+  "revision_aprobada": "",
+  "ambientes": {
+    "dev": {
+      "plantilla": 1,
+      "inventario": 1,
+      "proyecto": 1
+    },
+    "qa": {
+      "plantilla": 2,
+      "inventario": 2,
+      "proyecto": 1
+    }
+  }
+}

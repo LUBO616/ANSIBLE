@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>test_resumir_xccdf.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p008-auditoria-cumplimiento/pruebas/test_resumir_xccdf.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>test_resumir_xccdf.py</h1><pre class="codigo-fuente"><code>&quot;&quot;&quot;Pruebas con evidencias sintéticas; no representan un escaneo de laboratorio.&quot;&quot;&quot;
+from pathlib import Path
+import importlib.util
+import unittest
+
+RUTA = Path(__file__).resolve().parents[1] / &quot;herramientas&quot; / &quot;resumir_xccdf.py&quot;
+SPEC = importlib.util.spec_from_file_location(&quot;resumir_xccdf&quot;, RUTA)
+MOD = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MOD)
+
+
+def documento(resultados, namespace=&quot;http://checklists.nist.gov/xccdf/1.2&quot;):
+    reglas = &quot;&quot;.join(f&#x27;&lt;rule-result idref=&quot;r{i}&quot;&gt;&lt;result&gt;{r}&lt;/result&gt;&lt;/rule-result&gt;&#x27; for i, r in enumerate(resultados))
+    return f&#x27;&lt;Benchmark xmlns=&quot;{namespace}&quot;&gt;&lt;TestResult id=&quot;sintetico&quot;&gt;{reglas}&lt;/TestResult&gt;&lt;/Benchmark&gt;&#x27;
+
+
+class XccdfTests(unittest.TestCase):
+    def test_distingue_fallas_errores_y_exclusiones(self):
+        result = MOD.resumir(documento([&quot;pass&quot;, &quot;fail&quot;, &quot;error&quot;, &quot;notapplicable&quot;, &quot;notselected&quot;]))
+        self.assertEqual(result[&quot;reglas_evaluadas_y_excluidas&quot;], 5)
+        self.assertEqual(result[&quot;hallazgos_fail&quot;], 1)
+        self.assertEqual(result[&quot;errores_y_desconocidos&quot;], 1)
+        self.assertFalse(result[&quot;certificacion_de_cumplimiento&quot;])
+
+    def test_namespace_11(self):
+        self.assertEqual(MOD.resumir(documento([&quot;pass&quot;], &quot;http://checklists.nist.gov/xccdf/1.1&quot;))[&quot;conteo_por_resultado&quot;], {&quot;pass&quot;: 1})
+
+    def test_rechaza_resultado_desconocido(self):
+        with self.assertRaises(ValueError):
+            MOD.resumir(documento([&quot;aprobado&quot;]))
+
+    def test_rechaza_vacio(self):
+        with self.assertRaises(ValueError):
+            MOD.resumir(documento([]))
+
+    def test_requiere_seleccion_si_hay_varias_evaluaciones(self):
+        xml = &#x27;&lt;Benchmark&gt;&lt;TestResult id=&quot;a&quot;&gt;&lt;rule-result idref=&quot;r&quot;&gt;&lt;result&gt;pass&lt;/result&gt;&lt;/rule-result&gt;&lt;/TestResult&gt;&lt;TestResult id=&quot;b&quot;&gt;&lt;rule-result idref=&quot;r&quot;&gt;&lt;result&gt;fail&lt;/result&gt;&lt;/rule-result&gt;&lt;/TestResult&gt;&lt;/Benchmark&gt;&#x27;
+        with self.assertRaises(ValueError):
+            MOD.resumir(xml)
+        self.assertEqual(MOD.resumir(xml, &quot;b&quot;)[&quot;hallazgos_fail&quot;], 1)
+
+    def test_rechaza_entidades(self):
+        with self.assertRaises(ValueError):
+            MOD.resumir(&#x27;&lt;!DOCTYPE x [&lt;!ENTITY y &quot;z&quot;&gt;]&gt;&#x27; + documento([&quot;pass&quot;]))
+
+    def test_rechaza_regla_duplicada(self):
+        xml = &#x27;&lt;TestResult id=&quot;a&quot;&gt;&lt;rule-result idref=&quot;r&quot;&gt;&lt;result&gt;pass&lt;/result&gt;&lt;/rule-result&gt;&lt;rule-result idref=&quot;r&quot;&gt;&lt;result&gt;fail&lt;/result&gt;&lt;/rule-result&gt;&lt;/TestResult&gt;&#x27;
+        with self.assertRaises(ValueError):
+            MOD.resumir(xml)
+
+
+if __name__ == &quot;__main__&quot;:
+    unittest.main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

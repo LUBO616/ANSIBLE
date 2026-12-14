@@ -1,0 +1,23 @@
+---
+- name: Exigir autorización explícita y referencia de recuperación
+  ansible.builtin.assert:
+    that:
+      - autorizar_cambios is boolean
+      - autorizar_cambios
+      - id_cambio | default('') is match('^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$')
+      - revision_esperada | default('') is match('^[0-9a-f]{40}$')
+      - p003_vmid is defined
+      - p003_vmid is integer
+      - p003_vmid | int > 0
+      - "p003_snapshot_previo | default('') is match('^' ~ (p003_vmid | string) ~ ':[A-Za-z0-9][A-Za-z0-9._-]{0,79}$')"
+      - ambiente != 'qa' or (aprobacion_dev | default('') | trim | length > 0)
+      - not ansible_check_mode
+    fail_msg: "Falta autorización booleana, cambio, revisión, snapshot o aprobación DEV. Use precheck para evaluación sin parchear."
+
+- name: Vincular ejecución AAP con la revisión aprobada
+  ansible.builtin.assert:
+    that:
+      - awx_project_revision | default('') == revision_esperada
+      - ansible_play_hosts_all | length == 1
+    fail_msg: "AAP ejecuta una revisión diferente a la aprobada. Fije el Project a un commit."
+  when: awx_job_id is defined

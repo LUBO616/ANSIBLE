@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recuperación de DEV o QA · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/docs/recuperacion.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="recuperacion-de-dev-o-qa">Recuperación de DEV o QA</h1>
+<h2 id="criterio-de-activacion">Criterio de activación</h2>
+<p>Detener la promoción cuando una transacción, el arranque, un servicio crítico o una prueba funcional falle. Antes de revertir, conservar la salida del job, el manifiesto, el SHA del código y el hash del lote en almacenamiento externo a la VM que se recuperará.</p>
+<p>El mecanismo de laboratorio es volver a un snapshot frío de Proxmox. La operación revierte todos los discos incluidos en ese snapshot y descarta los cambios posteriores en ellos. Debe comprobarse el alcance de discos, snapshots y datos nuevos antes de ejecutarla. Un <code>dnf history undo</code> no se considera una recuperación completa del sistema.</p>
+<h2 id="procedimiento-en-proxmox">Procedimiento en Proxmox</h2>
+<ol>
+<li>Confirmar la VM objetivo: DEV o QA del proyecto. No seleccionar la VM de AAP, Vault, Concert ni otro servicio compartido.</li>
+<li>Consultar <code>qm config VMID</code> y <code>qm listsnapshot VMID</code>. Confirmar nombre, disco y existencia del snapshot elegido.</li>
+<li>Detener ejecuciones AAP y operaciones de paquetes sobre esa VM.</li>
+<li>Apagar ordenadamente la VM y esperar estado <code>stopped</code>.</li>
+<li>Revertir el snapshot aprobado y encender.</li>
+<li>Revalidar SSH, sudo, SELinux, servicios y huella de paquetes.</li>
+</ol>
+<p>Bloque de ejecución para una recuperación <strong>ya aprobada</strong>, usando la VM DEV de referencia:</p>
+<pre><code class="language-bash">P003_VM_ID=110
+P003_SNAPSHOT=p003-base-20261214
+qm config &quot;$P003_VM_ID&quot;
+qm listsnapshot &quot;$P003_VM_ID&quot;
+</code></pre>
+<p>Tras confirmar visualmente el snapshot y la conservación de evidencia:</p>
+<pre><code class="language-bash">if [[ &quot;$P003_VM_ID&quot; == 110 || &quot;$P003_VM_ID&quot; == 111 ]]; then
+  qm shutdown &quot;$P003_VM_ID&quot; --timeout 180 --forceStop 0
+  if [[ &quot;$(qm status &quot;$P003_VM_ID&quot;)&quot; == &quot;status: stopped&quot; ]]; then
+    qm rollback &quot;$P003_VM_ID&quot; &quot;$P003_SNAPSHOT&quot; --start 0 &amp;&amp; qm start &quot;$P003_VM_ID&quot;
+  else
+    echo 'RECUPERACION DETENIDA: la VM no esta apagada'
+  fi
+else
+  echo 'RECUPERACION DETENIDA: VM fuera del alcance DEV/QA'
+fi
+</code></pre>
+<p>No se utiliza <code>qm stop</code> como respuesta automática a un apagado lento. Si la VM está bloqueada, evaluar el estado desde consola antes de una intervención adicional. La opción y el comportamiento de rollback se describen en la <a href="https://github.com/proxmox/pve-docs/blob/master/generated/qm.1-synopsis.adoc">referencia oficial de qm</a>.</p>
+<h2 id="validacion-posterior">Validación posterior</h2>
+<p>La huella de la RPMDB debe volver a la línea base del manifiesto. Las claves SSH y las credenciales deben coincidir con el estado del snapshot. Si se creó el snapshot antes de un cambio de credenciales, restaurar primero el acceso mediante consola y registrar la desviación.</p>
+<p>El lote almacenado dentro de la VM puede desaparecer al revertir: conservar una copia externa antes de la operación. Después de recuperar, volver a distribuir el mismo artefacto permite comprobar la línea base. No reanudar el workflow desde QA hasta cerrar el incidente y aprobar una nueva ejecución DEV.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

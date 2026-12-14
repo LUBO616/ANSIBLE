@@ -1,0 +1,11 @@
+---
+ambiente: dev
+autorizar_cambios: false
+autorizar_reinicio: false
+id_cambio: ""
+revision_esperada: ""
+p003_lote_id: ""
+p003_lote_sha256: ""
+p003_snapshot_previo: ""
+aprobacion_dev: ""
+p003_exigir_kernel_actual: false

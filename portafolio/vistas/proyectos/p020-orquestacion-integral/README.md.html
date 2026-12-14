@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P020 · Orquestación integral · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p020-orquestacion-integral/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p020-orquestacion-integral">P020 · Orquestación integral</h1>
+<p>Promoción del mismo lote de parches de DEV a QA mediante evidencia verificable, aprobación y correlación entre AAP, Vault, observabilidad y Concert.</p>
+<p><strong>Estado:</strong> contrato de promoción y herramientas implementados; ensayo completo con los servicios del laboratorio pendiente.</p>
+<h2 id="flujo-de-trabajo">Flujo de trabajo</h2>
+<p>El archivo contrato/pipeline.yml documenta las etapas. Cada proyecto conserva una responsabilidad concreta:</p>
+<table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Responsabilidad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P003 / AAP</td>
+<td>Construir y aplicar lote; reinicio autorizado; postcheck</td>
+</tr>
+<tr>
+<td>P009 / Vault</td>
+<td>Custodiar secretos y suministrar identidades de alcance limitado</td>
+</tr>
+<tr>
+<td>P013 / Grafana + Prometheus</td>
+<td>Revisar y conservar ventanas antes/después</td>
+</tr>
+<tr>
+<td>P019 / Concert</td>
+<td>Coordinar solicitud y correlacionar el resultado</td>
+</tr>
+<tr>
+<td>P020</td>
+<td>Comprobar aprobación, evidencia DEV y destino QA</td>
+</tr>
+</tbody>
+</table>
+<p>La herramienta de promoción inicia únicamente la <strong>aplicación en QA</strong>. El reinicio y postcheck se ejecutan como etapas separadas de P003; esto permite mantener aprobación específica para un reinicio y detener la secuencia ante una validación funcional fallida.</p>
+<h2 id="preparacion">Preparación</h2>
+<ol>
+<li>Ejecutar P003 en DEV con commit fijado y lote identificado por SHA256.</li>
+<li>Completar reinicio, cuando corresponda, y postcheck DEV con p003_exigir_kernel_actual=true.</li>
+<li>Conservar los dos job IDs de aplicación y postcheck. Ambos deben usar el mismo cambio, commit, lote e inventario; el postcheck debe haber comenzado después de terminar la aplicación.</li>
+<li>Revisar las métricas y documentar su referencia.</li>
+<li>Completar contrato/aprobacion.example.json fuera del repositorio. Las fechas son Unix UTC; la vigencia máxima es ocho horas.</li>
+<li>Preparar la solicitud QA de P017 con ese mismo lote y con aprobacion_dev igual al id_aprobacion.</li>
+</ol>
+<p>La clave PROMOCION_HMAC_KEY debe ser un secreto hexadecimal de al menos 32 bytes, administrado por el aprobador y el verificador. Puede custodiarse en Vault. La cuenta que solicita el cambio no debe tener acceso a la clave de aprobación.</p>
+<h2 id="aprobacion-y-promocion">Aprobación y promoción</h2>
+<p>Desde esta carpeta:</p>
+<pre><code class="language-bash">python3 herramientas/promocion.py firmar --entrada /ruta/privada/aprobacion.json --salida /ruta/privada/aprobacion-firmada.json --autorizar-promocion
+python3 herramientas/promocion.py revisar --aprobacion /ruta/privada/aprobacion-firmada.json --config-qa /ruta/privada/qa.json --lote /ruta/privada/lote.tar.gz
+python3 herramientas/promocion.py ejecutar --aprobacion /ruta/privada/aprobacion-firmada.json --config-qa /ruta/privada/qa.json --lote /ruta/privada/lote.tar.gz --autorizar-cambios --registro /ruta/privada/promociones.sqlite --esperar 1800
+</code></pre>
+<p>Firmar exige una decisión explícita. Revisar verifica firma, vigencia y SHA256 local, consulta en AAP los trabajos DEV y comprueba la configuración QA sin lanzar un trabajo. Ejecutar realiza las mismas comprobaciones y usa el cliente protegido de P017.</p>
+<p>AAP_URL, AAP_TOKEN y AAP_CA_BUNDLE se suministran como en P017. Las credenciales no se incluyen en los archivos JSON.</p>
+<h2 id="autoridad-de-la-aprobacion">Autoridad de la aprobación</h2>
+<p>HMAC demuestra posesión de una clave compartida; el campo aprobador es una referencia, no una firma digital individual. Este mecanismo sirve para el laboratorio cuando la custodia de la clave está separada de quien solicita el cambio. En un entorno de equipo, preferir nodos de aprobación nativos de AAP con RBAC, auditoría y cuentas personales, o un servicio de firmas institucional.</p>
+<p>La API debe acreditar un único host esperado con tareas procesadas, sin fallos ni errores ignorados, y el artifact final p003_evidencia de cada etapa. Ambas huellas RPM deben coincidir y el postcheck debe acreditar kernel_validado=true. Un successful vacío o con solo metadatos queda bloqueado.</p>
+<p>Una aprobación en texto libre no autoriza QA. Tampoco basta con que el trabajo DEV haya finalizado: se valida el postcheck, el commit, el lote y su secuencia. La evidencia de observabilidad permanece sujeta a revisión del operador; la herramienta no interpreta capturas de Grafana ni declara salud funcional a partir de un código HTTP.</p>
+<h2 id="fallos-y-recuperacion">Fallos y recuperación</h2>
+<p>Cualquier discrepancia bloquea el lanzamiento QA. El registro de P017 evita reenviar la misma solicitud desde el mismo registro. Si el POST pierde su respuesta, consultar AAP antes de un nuevo intento.</p>
+<p>Después de un cambio, una reversión se decide por ambiente con el procedimiento P003 y su snapshot previo. No revertir DEV/QA de forma automática en paralelo. Conservar los job IDs, aprobación y hashes en el expediente privado del cambio.</p>
+<h2 id="validacion">Validación</h2>
+<pre><code class="language-bash">python3 -m unittest discover -s tests -v
+</code></pre>
+<p>Los casos sintéticos prueban firma alterada, expiración, lote distinto, destino distinto y fallo DEV. La aceptación del laboratorio requiere además verificar por API los trabajos reales, ensayar un rechazo QA y completar postcheck y observación posterior.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/develop-proc_controller_create_workflow_template">AAP: workflow y nodos de aprobación</a>.</li>
+<li><a href="https://developer.hashicorp.com/vault/docs/auth/approle">HashiCorp Vault: AppRole</a>.</li>
+<li><a href="https://docs.python.org/3/library/hmac.html">Python hmac</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

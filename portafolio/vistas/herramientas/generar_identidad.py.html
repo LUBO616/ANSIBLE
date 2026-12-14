@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>generar_identidad.py · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / herramientas/generar_identidad.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>generar_identidad.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Genera una portada vectorial animada mediante formas y tipografía locales.&quot;&quot;&quot;
+from pathlib import Path
+import math
+from PIL import Image, ImageDraw, ImageFont
+
+RAIZ = Path(__file__).resolve().parents[1]
+ANCHO, ALTO = 1440, 540
+FUENTES = [Path(&#x27;/usr/share/fonts/truetype/dejavu&#x27;), Path(&#x27;C:/Windows/Fonts&#x27;)]
+
+
+def fuente(tamano, negrita=False, mono=False):
+    nombres = ([&#x27;DejaVuSansMono.ttf&#x27;, &#x27;consola.ttf&#x27;] if mono else
+               [&#x27;DejaVuSans-Bold.ttf&#x27;, &#x27;arialbd.ttf&#x27;] if negrita else [&#x27;DejaVuSans.ttf&#x27;, &#x27;arial.ttf&#x27;])
+    for carpeta in FUENTES:
+        for nombre in nombres:
+            if (carpeta / nombre).exists():
+                return ImageFont.truetype(str(carpeta / nombre), tamano)
+    return ImageFont.load_default(size=tamano)
+
+
+def cuadro(paso):
+    im = Image.new(&#x27;RGB&#x27;, (ANCHO, ALTO), &#x27;#080a0d&#x27;)
+    d = ImageDraw.Draw(im)
+    for x in range(0, ANCHO, 36):
+        d.line([(x, 0), (x, ALTO)], fill=&#x27;#101318&#x27;)
+    for y in range(0, ALTO, 36):
+        d.line([(0, y), (ANCHO, y)], fill=&#x27;#101318&#x27;)
+    d.rectangle((0, 0, 8, ALTO), fill=&#x27;#ee0000&#x27;)
+    d.line((48, 40, 1392, 40), fill=&#x27;#342026&#x27;)
+    d.text((52, 60), &#x27;LUBO616  /  PORTAFOLIO DE INGENIERÍA&#x27;, font=fuente(18, mono=True), fill=&#x27;#ff575d&#x27;)
+    d.text((46, 126), &#x27;ANSIBLE&#x27;, font=fuente(92, True), fill=&#x27;#f4f4f5&#x27;)
+    d.text((49, 224), &#x27;LAB 2.0&#x27;, font=fuente(92, True), fill=&#x27;#ee0000&#x27;)
+    d.text((54, 352), &#x27;AUTOMATIZAR. VERIFICAR. RECUPERAR.&#x27;, font=fuente(19, mono=True), fill=&#x27;#c7c8ce&#x27;)
+    d.line((54, 403, 703, 403), fill=&#x27;#3a2228&#x27;)
+    etiquetas = [(&#x27;20 PROYECTOS&#x27;, 54), (&#x27;DEV → QA&#x27;, 268), (&#x27;EVIDENCIA&#x27;, 482)]
+    for texto, x in etiquetas:
+        d.rectangle((x, 431, x + 183, 477), fill=&#x27;#11151b&#x27;, outline=&#x27;#2d3038&#x27;)
+        d.text((x+15, 443), texto, font=fuente(16, mono=True), fill=&#x27;#dcdee4&#x27;)
+    cx, cy = 1090, 268
+    for radio in (165, 190, 219):
+        d.ellipse((cx-radio, cy-radio, cx+radio, cy+radio), outline=&#x27;#352027&#x27;, width=1)
+    for k in range(60):
+        t = k*math.pi/30
+        r = 219
+        d.line((cx+r*math.cos(t),cy+r*math.sin(t),cx+(r+5)*math.cos(t),cy+(r+5)*math.sin(t)), fill=&#x27;#64404a&#x27;)
+    # Cubo de red: formas abstractas sin representar equipos reales.
+    vertices=[(cx-105,cy-60),(cx,cy-120),(cx+105,cy-60),(cx+105,cy+60),(cx,cy+120),(cx-105,cy+60),(cx,cy)]
+    aristas=[(0,1),(1,2),(2,3),(3,4),(4,5),(5,0),(0,6),(2,6),(4,6)]
+    for a,b in aristas:
+        d.line((vertices[a],vertices[b]),fill=&#x27;#e30018&#x27;,width=2)
+    for k,(x,y) in enumerate(vertices):
+        brillo = int(110+100*(math.sin(paso*math.tau+k)+1)/2)
+        d.ellipse((x-5,y-5,x+5,y+5),fill=(brillo,30,48))
+    a=paso*math.tau-math.pi/2
+    x=cx+190*math.cos(a); y=cy+190*math.sin(a)
+    d.ellipse((x-5,y-5,x+5,y+5),fill=&#x27;#ff5965&#x27;)
+    d.rounded_rectangle((cx-58,cy-27,cx+58,cy+27),radius=7,fill=&#x27;#ee0000&#x27;)
+    d.text((cx-36,cy-14),&#x27;AAP&#x27;,font=fuente(25,True),fill=&#x27;white&#x27;)
+    for texto,x,y in [(&#x27;CÓDIGO&#x27;,826,136),(&#x27;CONTROL&#x27;,1243,143),(&#x27;DEV&#x27;,836,367),(&#x27;QA&#x27;,1260,365)]:
+        d.rectangle((x-10,y-10,x+96,y+29),fill=&#x27;#11151b&#x27;,outline=&#x27;#453139&#x27;)
+        d.text((x,y),texto,font=fuente(15,mono=True),fill=&#x27;#d4cbd0&#x27;)
+    d.text((947,488),&#x27;EDICIÓN 2026.12&#x27;,font=fuente(16,mono=True),fill=&#x27;#9d8b94&#x27;)
+    return im
+
+
+def main():
+    for p in [RAIZ/&#x27;recursos/imagenes&#x27;, RAIZ/&#x27;recursos/animaciones&#x27;]:
+        p.mkdir(parents=True,exist_ok=True)
+    cuadros=[cuadro(i/48) for i in range(48)]
+    cuadros[0].save(RAIZ/&#x27;recursos/imagenes/portada.png&#x27;,optimize=True)
+    cuadros[0].save(RAIZ/&#x27;recursos/animaciones/portada.gif&#x27;,save_all=True,append_images=cuadros[1:],duration=125,loop=0,optimize=True)
+    print(&#x27;Portada estática y animación generadas.&#x27;)
+
+
+if __name__==&#x27;__main__&#x27;:
+    main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

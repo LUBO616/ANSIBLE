@@ -1,0 +1,21 @@
+[Unit]
+Description=P011 - Aplicacion web de laboratorio
+After=network-online.target
+
+[Container]
+Image={{ imagen_referencia }}
+ContainerName=p011-lab-web
+PublishPort=127.0.0.1:{{ puerto_local }}:{{ puerto_contenedor }}
+NoNewPrivileges=true
+DropCapability=all
+ReadOnly=true
+Tmpfs=/tmp:rw,nodev,nosuid,size=64m
+
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=300
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>tipo-credencial.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p010-certificados-tls/aap/tipo-credencial.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>tipo-credencial.yml</h1><pre class="codigo-fuente"><code>---
+name: P010 - Vault AppRole PKI
+kind: cloud
+inputs:
+  fields:
+    - id: direccion
+      type: string
+      label: Dirección HTTPS de Vault
+    - id: role_id
+      type: string
+      label: RoleID de firma PKI
+      secret: true
+    - id: secret_id
+      type: string
+      label: SecretID de un uso
+      secret: true
+    - id: ca_pem
+      type: string
+      label: Certificado CA PEM del transporte HTTPS
+      multiline: true
+  required: [direccion, role_id, secret_id, ca_pem]
+injectors:
+  env:
+    VAULT_ADDR: &#x27;{{ direccion }}&#x27;
+    VAULT_ROLE_ID: &#x27;{{ role_id }}&#x27;
+    VAULT_SECRET_ID: &#x27;{{ secret_id }}&#x27;
+    VAULT_CACERT: &#x27;{{ tower.filename }}&#x27;
+  file:
+    template: &#x27;{{ ca_pem }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

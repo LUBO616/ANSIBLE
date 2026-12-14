@@ -1,0 +1,8 @@
+---
+autorizar_cambios: false
+pve_url: https://192.0.2.2:8006
+pve_nodo: pve-lab
+pve_plantilla: 9000
+pve_vmid_nuevo: 120
+pve_nombre_nuevo: linux-lab-120
+pve_storage: local-lvm

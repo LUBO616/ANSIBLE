@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>test_promocion.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p020-orquestacion-integral/tests/test_promocion.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>test_promocion.py</h1><pre class="codigo-fuente"><code>import hashlib
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+S=importlib.util.spec_from_file_location(&quot;promocion&quot;,Path(__file__).parents[1]/&quot;herramientas/promocion.py&quot;)
+M=importlib.util.module_from_spec(S);S.loader.exec_module(M)
+class TestPromocion(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.lote=Path(self.tmp.name)/&quot;lote.tar.gz&quot;
+        self.lote.write_bytes(b&quot;artefacto sintetico para verificar integridad&quot;)
+        self.hash=hashlib.sha256(self.lote.read_bytes()).hexdigest()
+        self.key=b&quot;clave-sintetica-de-pruebas-32bytes&quot;
+        self.d={&quot;esquema&quot;:1,&quot;id_aprobacion&quot;:&quot;APROB-001&quot;,&quot;id_cambio&quot;:&quot;TEST-001&quot;,&quot;aprobador&quot;:&quot;operador-prueba&quot;,
+         &quot;revision&quot;:&quot;a&quot;*40,&quot;lote_id&quot;:&quot;P003-prueba&quot;,&quot;lote_sha256&quot;:self.hash,&quot;job_dev_aplicar&quot;:7,
+         &quot;job_dev_postcheck&quot;:8,&quot;inventario_dev&quot;:2,&quot;plantilla_qa&quot;:9,&quot;inventario_qa&quot;:4,&quot;proyecto&quot;:3,
+         &quot;emitida&quot;:1000,&quot;vigente_hasta&quot;:2000,&quot;evidencia_observabilidad&quot;:&quot;EVIDENCIA-SINTETICA&quot;}
+        self.cfg={&quot;esquema&quot;:1,&quot;plantilla&quot;:9,&quot;inventario&quot;:4,&quot;proyecto&quot;:3,
+         &quot;playbook&quot;:&quot;proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml&quot;,
+         &quot;revision&quot;:&quot;a&quot;*40,&quot;ambiente&quot;:&quot;qa&quot;,&quot;limite&quot;:&quot;qa01.lab&quot;,&quot;id_cambio&quot;:&quot;TEST-001&quot;,
+         &quot;parametros&quot;:{&quot;p003_lote_id&quot;:&quot;P003-prueba&quot;,&quot;p003_lote_sha256&quot;:self.hash,
+          &quot;p003_lote_archivo&quot;:&quot;/var/lib/p003/artefactos/P003-prueba.tar.gz&quot;,
+          &quot;p003_snapshot_previo&quot;:&quot;111:base&quot;,&quot;aprobacion_dev&quot;:&quot;APROB-001&quot;}}
+    def tearDown(self):
+        self.tmp.cleanup()
+    def test_aprobacion_valida(self):
+        sobre=M.firmar(self.d,self.key,1001)
+        self.assertEqual(M.comprobar(sobre,self.cfg,self.lote,self.key,1001)[&quot;id_aprobacion&quot;],&quot;APROB-001&quot;)
+    def test_alteracion_rechazada(self):
+        sobre=M.firmar(self.d,self.key,1001)
+        sobre[&quot;aprobacion&quot;][&quot;inventario_qa&quot;]=99
+        with self.assertRaises(ValueError):
+            M.comprobar(sobre,self.cfg,self.lote,self.key,1001)
+    def test_lote_distinto_rechazado(self):
+        sobre=M.firmar(self.d,self.key,1001)
+        self.lote.write_bytes(b&quot;otro artefacto&quot;)
+        with self.assertRaises(ValueError):
+            M.comprobar(sobre,self.cfg,self.lote,self.key,1001)
+    def test_aprobacion_vencida(self):
+        sobre=M.firmar(self.d,self.key,1001)
+        with self.assertRaises(ValueError):
+            M.comprobar(sobre,self.cfg,self.lote,self.key,3000)
+    def test_destino_distinto_rechazado(self):
+        sobre=M.firmar(self.d,self.key,1001)
+        self.cfg[&quot;inventario&quot;]=99
+        with self.assertRaises(ValueError):
+            M.comprobar(sobre,self.cfg,self.lote,self.key,1001)
+    def test_dev_fallido_rechazado(self):
+        class Cliente:
+            def llamar(self,*args):
+                return {&quot;status&quot;:&quot;failed&quot;}
+        with self.assertRaises(ValueError):
+            M.verificar_dev(Cliente(),self.d)
+    def cliente_dev(self,sin_hosts=False,sin_artifact=False,huella_distinta=False,kernel=False):
+        datos=self.d
+        class Cliente:
+            def llamar(self,metodo,ruta):
+                if &quot;job_host_summaries&quot; in ruta:
+                    if sin_hosts:
+                        return {&quot;count&quot;:0,&quot;results&quot;:[]}
+                    return {&quot;count&quot;:1,&quot;results&quot;:[{&quot;host_name&quot;:&quot;dev01.lab&quot;,&quot;failed&quot;:False,
+                        &quot;ok&quot;:12,&quot;processed&quot;:1,&quot;dark&quot;:0,&quot;failures&quot;:0,&quot;ignored&quot;:0,&quot;rescued&quot;:0}]}
+                post=&quot;/jobs/8/&quot; in ruta
+                etapa=&quot;postcheck&quot; if post else &quot;aplicacion&quot;
+                ev={&quot;etapa&quot;:etapa,&quot;ambiente&quot;:&quot;dev&quot;,&quot;id_cambio&quot;:datos[&quot;id_cambio&quot;],
+                    &quot;revision&quot;:datos[&quot;revision&quot;],&quot;lote&quot;:datos[&quot;lote_id&quot;],&quot;sha256&quot;:datos[&quot;lote_sha256&quot;],
+                    &quot;host&quot;:&quot;dev01.lab&quot;,&quot;huella_rpm&quot;:(&quot;d&quot; if huella_distinta and post else &quot;c&quot;)*64}
+                if post:
+                    ev[&quot;kernel_validado&quot;]=not kernel
+                return {&quot;status&quot;:&quot;successful&quot;,&quot;scm_revision&quot;:datos[&quot;revision&quot;],&quot;project&quot;:3,
+                    &quot;inventory&quot;:2,&quot;limit&quot;:&quot;dev01.lab&quot;,
+                    &quot;playbook&quot;:&quot;proyectos/p003-parcheo-seguridad/playbooks/&quot;+(&quot;04-postcheck.yml&quot; if post else &quot;02-parcheo-seguridad.yml&quot;),
+                    &quot;extra_vars&quot;:{&quot;ambiente&quot;:&quot;dev&quot;,&quot;id_cambio&quot;:datos[&quot;id_cambio&quot;],
+                      &quot;revision_esperada&quot;:datos[&quot;revision&quot;],&quot;p003_lote_sha256&quot;:datos[&quot;lote_sha256&quot;],
+                      &quot;p003_lote_id&quot;:datos[&quot;lote_id&quot;],&quot;p003_exigir_kernel_actual&quot;:not kernel},
+                    &quot;started&quot;:&quot;2026-12-14T11:00:00Z&quot; if post else &quot;2026-12-14T10:00:00Z&quot;,
+                    &quot;finished&quot;:&quot;2026-12-14T11:01:00Z&quot; if post else &quot;2026-12-14T10:30:00Z&quot;,
+                    &quot;artifacts&quot;:{} if sin_artifact else {&quot;p003_evidencia&quot;:ev}}
+        return Cliente()
+    def test_dev_con_evidencia_completa_de_contrato(self):
+        self.assertTrue(M.verificar_dev(self.cliente_dev(),self.d)[&quot;dev_verificado&quot;])
+    def test_dev_successful_sin_hosts_rechazado(self):
+        with self.assertRaises(ValueError):
+            M.verificar_dev(self.cliente_dev(sin_hosts=True),self.d)
+    def test_dev_successful_sin_artifact_rechazado(self):
+        with self.assertRaises(ValueError):
+            M.verificar_dev(self.cliente_dev(sin_artifact=True),self.d)
+    def test_huella_rpm_distinta_rechazada(self):
+        with self.assertRaises(ValueError):
+            M.verificar_dev(self.cliente_dev(huella_distinta=True),self.d)
+    def test_kernel_no_validado_rechazado(self):
+        with self.assertRaises(ValueError):
+            M.verificar_dev(self.cliente_dev(kernel=True),self.d)
+if __name__==&quot;__main__&quot;:
+    unittest.main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,37 @@
+---
+- name: Consultar integridad de la base RPM
+  ansible.builtin.command:
+    argv: [/usr/bin/rpm, --verifydb]
+  changed_when: false
+  check_mode: false
+
+- name: Consultar SELinux
+  ansible.builtin.command:
+    argv: [/usr/sbin/getenforce]
+  register: p003_selinux
+  changed_when: false
+  check_mode: false
+
+- name: Consultar unidades fallidas
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, --failed, --no-legend, --plain]
+  register: p003_unidades_fallidas
+  changed_when: false
+  check_mode: false
+
+- name: Recopilar servicios
+  ansible.builtin.service_facts:
+
+- name: Exigir estado operativo inicial o final
+  ansible.builtin.assert:
+    that:
+      - p003_selinux.stdout | trim == 'Enforcing'
+      - p003_unidades_fallidas.stdout | trim | length == 0
+    fail_msg: "Revise SELinux o unidades fallidas antes de continuar."
+
+- name: Exigir servicios críticos activos
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services.get(item, {}).get('state', '') == 'running'
+    fail_msg: "Servicio crítico no activo: {{ item }}"
+  loop: "{{ p003_servicios_criticos }}"

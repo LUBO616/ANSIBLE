@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>inspeccionar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p006-recuperacion/playbooks/inspeccionar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>inspeccionar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P006 | Inspeccionar puntos de recuperación Proxmox
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files:
+    - ../variables/ejemplo.yml
+  vars:
+    p006_url: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;PVE_URL&#x27;) }}&quot;
+    p006_token_id: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;PVE_TOKEN_ID&#x27;) }}&quot;
+    p006_token_secreto: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;PVE_TOKEN_SECRET&#x27;) }}&quot;
+    p006_ca: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;PVE_CA_FILE&#x27;) }}&quot;
+  tasks:
+    - name: Validar destino de consulta
+      ansible.builtin.assert:
+        that:
+          - p006_url is match(&#x27;^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$&#x27;)
+          - p006_nodo is match(&#x27;^[A-Za-z0-9][A-Za-z0-9-]{0,62}$&#x27;)
+          - p006_vmid | type_debug == &#x27;int&#x27;
+          - p006_vmid &gt;= 100
+          - p006_vmid &lt;= 999999999
+          - p006_snapshot is match(&#x27;^[A-Za-z][A-Za-z0-9_-]{0,39}$&#x27;)
+        fail_msg: Se requiere URL HTTPS sin ruta y un nodo, VMID y snapshot válidos.
+
+    - name: Exigir token de consulta
+      ansible.builtin.assert:
+        that:
+          - p006_token_id | length &gt; 0
+          - p006_token_secreto | length &gt; 0
+        fail_msg: Faltan las variables de entorno del token Proxmox.
+      no_log: true
+
+    - name: Obtener estado de la VM
+      ansible.builtin.uri:
+        url: &quot;{{ p006_url }}/api2/json/nodes/{{ p006_nodo }}/qemu/{{ p006_vmid }}/status/current&quot;
+        method: GET
+        headers:
+          Authorization: &quot;PVEAPIToken={{ p006_token_id }}={{ p006_token_secreto }}&quot;
+        validate_certs: true
+        ca_path: &quot;{{ p006_ca if p006_ca | length &gt; 0 else omit }}&quot;
+        follow_redirects: none
+        use_proxy: false
+        return_content: true
+        status_code: 200
+        timeout: 20
+      register: p006_estado
+      no_log: true
+      check_mode: false
+
+    - name: Obtener catálogo de snapshots
+      ansible.builtin.uri:
+        url: &quot;{{ p006_url }}/api2/json/nodes/{{ p006_nodo }}/qemu/{{ p006_vmid }}/snapshot&quot;
+        method: GET
+        headers:
+          Authorization: &quot;PVEAPIToken={{ p006_token_id }}={{ p006_token_secreto }}&quot;
+        validate_certs: true
+        ca_path: &quot;{{ p006_ca if p006_ca | length &gt; 0 else omit }}&quot;
+        follow_redirects: none
+        use_proxy: false
+        return_content: true
+        status_code: 200
+        timeout: 20
+      register: p006_snapshots
+      no_log: true
+      check_mode: false
+
+    - name: Seleccionar punto de recuperación solicitado
+      ansible.builtin.set_fact:
+        p006_punto: &quot;{{ p006_snapshots.json.data | selectattr(&#x27;name&#x27;, &#x27;equalto&#x27;, p006_snapshot) | list }}&quot;
+      no_log: true
+
+    - name: Exigir un snapshot completo con ese nombre
+      ansible.builtin.assert:
+        that:
+          - p006_punto | length == 1
+          - p006_punto[0].snapstate | default(&#x27;&#x27;) == &#x27;&#x27;
+        fail_msg: No se encontró un snapshot completo con el nombre solicitado.
+
+    - name: Publicar inspección sin ejecutar restauración
+      ansible.builtin.debug:
+        msg:
+          vmid: &quot;{{ p006_vmid }}&quot;
+          nodo: &quot;{{ p006_nodo }}&quot;
+          estado_vm: &quot;{{ p006_estado.json.data.status }}&quot;
+          snapshot: &quot;{{ p006_snapshot }}&quot;
+          snapshot_encontrado: true
+          restauracion_ejecutada: false
+          validacion_discos_y_respaldo: pendiente_de_revision_operativa
+
+    - name: Exponer resultado para la aprobación del workflow
+      ansible.builtin.set_stats:
+        data:
+          p006_vmid: &quot;{{ p006_vmid }}&quot;
+          p006_snapshot: &quot;{{ p006_snapshot }}&quot;
+          p006_estado_vm: &quot;{{ p006_estado.json.data.status }}&quot;
+          p006_snapshot_encontrado: true
+        aggregate: false
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

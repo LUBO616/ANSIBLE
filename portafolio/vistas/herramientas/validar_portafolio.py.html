@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>validar_portafolio.py · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / herramientas/validar_portafolio.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>validar_portafolio.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Revisa recursos y enlaces internos del portal estático, sin acceso de red.&quot;&quot;&quot;
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+import sys
+
+PORTAL = Path(__file__).resolve().parents[1] / &quot;portafolio&quot;
+
+
+class Referencias(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.enlaces = []
+        self.ids = set()
+
+    def handle_starttag(self, tag, attrs):
+        valores = dict(attrs)
+        if valores.get(&quot;id&quot;):
+            self.ids.add(valores[&quot;id&quot;])
+        if tag in {&quot;a&quot;, &quot;link&quot;} and valores.get(&quot;href&quot;):
+            self.enlaces.append(valores[&quot;href&quot;])
+        if tag in {&quot;img&quot;, &quot;script&quot;, &quot;source&quot;} and valores.get(&quot;src&quot;):
+            self.enlaces.append(valores[&quot;src&quot;])
+
+
+def verificar():
+    paginas = {}
+    for ruta in PORTAL.rglob(&quot;*.html&quot;):
+        parser = Referencias()
+        parser.feed(ruta.read_text(encoding=&quot;utf-8&quot;))
+        paginas[ruta.resolve()] = parser
+    fallos = []
+    total = 0
+    for ruta, parser in paginas.items():
+        for enlace in parser.enlaces:
+            partes = urlsplit(enlace)
+            if partes.scheme or partes.netloc:
+                continue
+            total += 1
+            destino = (ruta.parent / unquote(partes.path)).resolve() if partes.path else ruta
+            if destino.is_dir():
+                destino /= &quot;index.html&quot;
+            if not destino.is_relative_to(PORTAL.resolve()):
+                fallos.append(f&quot;{ruta.relative_to(PORTAL)}: fuera del portal: {enlace}&quot;)
+            elif not destino.is_file():
+                fallos.append(f&quot;{ruta.relative_to(PORTAL)}: no existe: {enlace}&quot;)
+            elif partes.fragment and destino in paginas and unquote(partes.fragment) not in paginas[destino].ids:
+                fallos.append(f&quot;{ruta.relative_to(PORTAL)}: ancla inexistente: {enlace}&quot;)
+    print(f&quot;Portal: {len(paginas)} páginas, {total} referencias locales, {len(fallos)} fallos&quot;)
+    for fallo in fallos:
+        print(fallo, file=sys.stderr)
+    return 1 if fallos or not paginas else 0
+
+
+if __name__ == &quot;__main__&quot;:
+    sys.exit(verificar())
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

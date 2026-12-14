@@ -1,0 +1,8 @@
+{
+  "token_policies": ["p010-firma-laboratorio"],
+  "token_ttl": "10m",
+  "token_max_ttl": "15m",
+  "bind_secret_id": true,
+  "secret_id_ttl": "1h",
+  "secret_id_num_uses": 1
+}

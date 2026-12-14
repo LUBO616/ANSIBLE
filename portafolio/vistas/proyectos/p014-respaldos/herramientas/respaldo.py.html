@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>respaldo.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p014-respaldos/herramientas/respaldo.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>respaldo.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Respaldo verificable de archivos regulares; nunca elimina copias.&quot;&quot;&quot;
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import stat
+import tarfile
+import tempfile
+import time
+import uuid
+
+MAX_ARCHIVOS = 100000
+MAX_BYTES = 64 * 1024**3
+PROHIBIDOS = (Path(&quot;/proc&quot;), Path(&quot;/sys&quot;), Path(&quot;/dev&quot;), Path(&quot;/run&quot;))
+def sha256(ruta):
+    h = hashlib.sha256()
+    with Path(ruta).open(&quot;rb&quot;) as f:
+        for bloque in iter(lambda: f.read(1024 * 1024), b&quot;&quot;):
+            h.update(bloque)
+    return h.hexdigest()
+
+def ruta_real(ruta):
+    p = Path(ruta)
+    if not p.is_absolute() or &quot;..&quot; in p.parts:
+        raise ValueError(&quot;La ruta debe ser absoluta y no contener &#x27;..&#x27;.&quot;)
+    if p.resolve() != p:
+        raise ValueError(&quot;Se rechazan rutas con enlaces simbolicos.&quot;)
+    return p
+
+def listar(origenes, destino):
+    destino = ruta_real(destino)
+    archivos = {}
+    for texto in origenes:
+        origen = ruta_real(texto)
+        if origen == Path(&quot;/&quot;) or any(origen == p or p in origen.parents for p in PROHIBIDOS):
+            raise ValueError(&quot;Origen demasiado amplio o sistema virtual.&quot;)
+        if origen == destino or origen in destino.parents:
+            raise ValueError(&quot;El destino no puede estar dentro del origen.&quot;)
+        if not origen.exists():
+            raise ValueError(&quot;Un origen no existe.&quot;)
+        candidatos = [origen] if origen.is_file() else sorted(origen.rglob(&quot;*&quot;))
+        for p in candidatos:
+            modo = p.lstat().st_mode
+            if stat.S_ISLNK(modo):
+                raise ValueError(&quot;El origen contiene enlaces simbolicos.&quot;)
+            if stat.S_ISDIR(modo):
+                continue
+            if not stat.S_ISREG(modo):
+                raise ValueError(&quot;Solo se admiten archivos regulares.&quot;)
+            archivos[str(p)] = p
+    ordenados = sorted(archivos.values())
+    total = sum(p.stat().st_size for p in ordenados)
+    if len(ordenados) &gt; MAX_ARCHIVOS or total &gt; MAX_BYTES:
+        raise ValueError(&quot;Se supera el limite del respaldo de laboratorio.&quot;)
+    return ordenados, total
+
+class LectorHash:
+    def __init__(self, archivo):
+        self.archivo = archivo
+        self.hash = hashlib.sha256()
+    def read(self, cantidad=-1):
+        datos = self.archivo.read(cantidad)
+        self.hash.update(datos)
+        return datos
+
+def crear(origenes, destino, autorizar=False):
+    if autorizar is not True:
+        raise ValueError(&quot;La creacion requiere --autorizar-cambios.&quot;)
+    archivos, total = listar(origenes, destino)
+    destino = ruta_real(destino)
+    destino.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if destino.stat().st_mode &amp; 0o077:
+        raise ValueError(&quot;El directorio destino debe tener permisos 0700.&quot;)
+    nombre = &quot;p014-&quot; + datetime.now(timezone.utc).strftime(&quot;%Y%m%dT%H%M%SZ&quot;) + &quot;-&quot; + uuid.uuid4().hex[:8] + &quot;.tar.gz&quot;
+    salida = destino / nombre
+    manifiesto = {&quot;esquema&quot;: 1, &quot;creado_utc&quot;: datetime.now(timezone.utc).isoformat(),
+                  &quot;origenes&quot;: [str(p) for p in origenes], &quot;archivos&quot;: []}
+    fd, temporal = tempfile.mkstemp(prefix=&quot;.p014-&quot;, dir=destino)
+    os.close(fd)
+    try:
+        with tarfile.open(temporal, &quot;w:gz&quot;) as tar:
+            for p in archivos:
+                inicial = p.stat()
+                ruta = &quot;datos/&quot; + p.as_posix().lstrip(&quot;/&quot;)
+                info = tarfile.TarInfo(ruta)
+                info.size = inicial.st_size
+                info.mode = stat.S_IMODE(inicial.st_mode) &amp; 0o777
+                info.mtime = int(inicial.st_mtime)
+                with p.open(&quot;rb&quot;) as f:
+                    lector = LectorHash(f)
+                    tar.addfile(info, lector)
+                final = p.stat()
+                if (inicial.st_size, inicial.st_mtime_ns, inicial.st_ino) != (final.st_size, final.st_mtime_ns, final.st_ino):
+                    raise ValueError(&quot;Un archivo cambio durante el respaldo; detener escrituras y reintentar.&quot;)
+                manifiesto[&quot;archivos&quot;].append({&quot;ruta&quot;: ruta, &quot;size&quot;: info.size,
+                    &quot;sha256&quot;: lector.hash.hexdigest(), &quot;modo&quot;: oct(info.mode)})
+            datos = json.dumps(manifiesto, sort_keys=True, ensure_ascii=False).encode()
+            info = tarfile.TarInfo(&quot;MANIFIESTO.json&quot;)
+            info.mode = 0o600
+            info.size = len(datos)
+            tar.addfile(info, io.BytesIO(datos))
+        os.rename(temporal, salida)
+        suma = sha256(salida)
+        with (destino / (nombre + &quot;.sha256&quot;)).open(&quot;x&quot;) as f:
+            os.chmod(f.name, 0o600)
+            f.write(suma + &quot;\n&quot;)
+        return {&quot;archivo&quot;: str(salida), &quot;sha256&quot;: suma, &quot;archivos&quot;: len(archivos), &quot;bytes&quot;: total}
+    except BaseException:
+        Path(temporal).unlink(missing_ok=True)
+        salida.unlink(missing_ok=True)
+        (destino / (nombre + &quot;.sha256&quot;)).unlink(missing_ok=True)
+        raise
+
+def verificar(archivo):
+    archivo = ruta_real(archivo)
+    esperado = Path(str(archivo) + &quot;.sha256&quot;).read_text().strip()
+    if len(esperado) != 64 or sha256(archivo) != esperado:
+        raise ValueError(&quot;La suma SHA256 del archivo no coincide.&quot;)
+    with tarfile.open(archivo, &quot;r:gz&quot;) as tar:
+        miembros = tar.getmembers()
+        if len(miembros) &gt; MAX_ARCHIVOS + 1 or sum(m.size for m in miembros) &gt; MAX_BYTES + 16 * 1024**2:
+            raise ValueError(&quot;Archivo de respaldo fuera de limites.&quot;)
+        nombres = [m.name for m in miembros]
+        if len(nombres) != len(set(nombres)):
+            raise ValueError(&quot;Entradas duplicadas.&quot;)
+        for m in miembros:
+            p = PurePosixPath(m.name)
+            if not m.isfile() or p.is_absolute() or &quot;..&quot; in p.parts:
+                raise ValueError(&quot;Entrada insegura en el respaldo.&quot;)
+        meta = tar.getmember(&quot;MANIFIESTO.json&quot;)
+        if meta.size &gt; 16 * 1024**2:
+            raise ValueError(&quot;Manifiesto demasiado grande.&quot;)
+        manifiesto = json.load(tar.extractfile(meta))
+        if manifiesto.get(&quot;esquema&quot;) != 1 or not isinstance(manifiesto.get(&quot;archivos&quot;), list):
+            raise ValueError(&quot;Manifiesto incompatible.&quot;)
+        registros = manifiesto[&quot;archivos&quot;]
+        rutas = [r[&quot;ruta&quot;] for r in registros]
+        if len(rutas) != len(set(rutas)) or set(rutas) | {&quot;MANIFIESTO.json&quot;} != set(nombres):
+            raise ValueError(&quot;El manifiesto no corresponde al contenido.&quot;)
+        for r in registros:
+            if not r[&quot;ruta&quot;].startswith(&quot;datos/&quot;):
+                raise ValueError(&quot;Ruta de datos invalida.&quot;)
+            m = tar.getmember(r[&quot;ruta&quot;])
+            h = hashlib.sha256()
+            with tar.extractfile(m) as f:
+                for bloque in iter(lambda: f.read(1024 * 1024), b&quot;&quot;):
+                    h.update(bloque)
+            if m.size != r[&quot;size&quot;] or h.hexdigest() != r[&quot;sha256&quot;]:
+                raise ValueError(&quot;Un archivo no corresponde al manifiesto.&quot;)
+    return manifiesto
+
+def recuperar(archivo, destino, autorizar=False):
+    if autorizar is not True:
+        raise ValueError(&quot;La recuperacion requiere --autorizar-cambios.&quot;)
+    manifiesto = verificar(archivo)
+    destino = ruta_real(destino)
+    if destino.exists():
+        raise ValueError(&quot;La recuperacion exige un directorio nuevo.&quot;)
+    destino.mkdir(mode=0o700, parents=False)
+    with tarfile.open(archivo, &quot;r:gz&quot;) as tar:
+        for r in manifiesto[&quot;archivos&quot;]:
+            relativo = PurePosixPath(r[&quot;ruta&quot;]).relative_to(&quot;datos&quot;)
+            salida = destino.joinpath(*relativo.parts)
+            salida.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            miembro = tar.getmember(r[&quot;ruta&quot;])
+            if not miembro.isfile() or miembro.size != r[&quot;size&quot;]:
+                raise ValueError(&quot;La copia cambio despues de la verificacion.&quot;)
+            h = hashlib.sha256()
+            cantidad = 0
+            with tar.extractfile(miembro) as origen, salida.open(&quot;xb&quot;) as f:
+                os.chmod(salida, 0o600)
+                for bloque in iter(lambda: origen.read(1024 * 1024), b&quot;&quot;):
+                    cantidad += len(bloque)
+                    if cantidad &gt; r[&quot;size&quot;]:
+                        raise ValueError(&quot;El contenido extraido excede el tamano aprobado.&quot;)
+                    h.update(bloque)
+                    f.write(bloque)
+            if cantidad != r[&quot;size&quot;] or h.hexdigest() != r[&quot;sha256&quot;]:
+                salida.unlink()
+                raise ValueError(&quot;El contenido extraido no coincide con el manifiesto verificado.&quot;)
+    return {&quot;directorio&quot;: str(destino), &quot;archivos&quot;: len(manifiesto[&quot;archivos&quot;])}
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest=&quot;operacion&quot;, required=True)
+    for nombre in (&quot;plan&quot;, &quot;crear&quot;):
+        p = sub.add_parser(nombre)
+        p.add_argument(&quot;--origen&quot;, action=&quot;append&quot;, required=True)
+        p.add_argument(&quot;--destino&quot;, required=True)
+        p.add_argument(&quot;--autorizar-cambios&quot;, action=&quot;store_true&quot;)
+    p = sub.add_parser(&quot;verificar&quot;)
+    p.add_argument(&quot;--archivo&quot;, required=True)
+    p = sub.add_parser(&quot;recuperar&quot;)
+    p.add_argument(&quot;--archivo&quot;, required=True)
+    p.add_argument(&quot;--destino&quot;, required=True)
+    p.add_argument(&quot;--autorizar-cambios&quot;, action=&quot;store_true&quot;)
+    p = sub.add_parser(&quot;retencion&quot;)
+    p.add_argument(&quot;--destino&quot;, required=True)
+    p.add_argument(&quot;--dias&quot;, type=int, default=30)
+    args = parser.parse_args()
+    if args.operacion == &quot;plan&quot;:
+        archivos, total = listar(args.origen, args.destino)
+        resultado = {&quot;archivos&quot;: len(archivos), &quot;bytes&quot;: total, &quot;destino&quot;: args.destino}
+    elif args.operacion == &quot;crear&quot;:
+        resultado = crear(args.origen, args.destino, args.autorizar_cambios)
+    elif args.operacion == &quot;verificar&quot;:
+        m = verificar(args.archivo)
+        resultado = {&quot;verificado&quot;: True, &quot;archivos&quot;: len(m[&quot;archivos&quot;])}
+    elif args.operacion == &quot;recuperar&quot;:
+        resultado = recuperar(args.archivo, args.destino, args.autorizar_cambios)
+    else:
+        if args.dias &lt; 1:
+            raise ValueError(&quot;La retencion debe ser positiva.&quot;)
+        corte = time.time() - args.dias * 86400
+        resultado = {&quot;solo_informe&quot;: True, &quot;copias_antiguas&quot;: [
+            str(p) for p in sorted(ruta_real(args.destino).glob(&quot;p014-*.tar.gz&quot;))
+            if p.stat().st_mtime &lt; corte]}
+    print(json.dumps(resultado, ensure_ascii=False))
+if __name__ == &quot;__main__&quot;:
+    try:
+        main()
+    except (OSError, ValueError, KeyError, tarfile.TarError) as exc:
+        raise SystemExit(&quot;ERROR: &quot; + str(exc))
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

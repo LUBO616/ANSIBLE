@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validación de la edición 2026.12 · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/calidad/validacion.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="validacion-de-la-edicion-202612">Validación de la edición 2026.12</h1>
+<h2 id="alcance-de-los-controles">Alcance de los controles</h2>
+<p>Los controles verifican archivos y comportamientos aislados. No se conectan al laboratorio ni aplican parches. La instalación de herramientas se limita a un entorno virtual de desarrollo.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Qué verifica</th>
+<th>Qué requiere validación adicional</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Estructura</td>
+<td>Veinte proyectos, catálogo y README por proyecto</td>
+<td>Valor funcional del escenario completo</td>
+</tr>
+<tr>
+<td>YAML / JSON</td>
+<td>Sintaxis, carga y claves YAML no duplicadas</td>
+<td>Variables privadas y datos reales</td>
+</tr>
+<tr>
+<td>Enlaces</td>
+<td>Existencia de referencias relativas Markdown</td>
+<td>Disponibilidad de endpoints externos</td>
+</tr>
+<tr>
+<td>Python</td>
+<td>Análisis de sintaxis y suites de pruebas</td>
+<td>Servicios y librerías de destino</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td><code>--syntax-check</code> y perfil <code>basic</code> de ansible-lint</td>
+<td>Ejecución en EE y hosts reales</td>
+</tr>
+<tr>
+<td>Portal</td>
+<td>Navegación, búsqueda y adaptación de pantalla</td>
+<td>Revisión final al publicarlo en Pages</td>
+</tr>
+<tr>
+<td>Credenciales</td>
+<td>Patrones de claves privadas y tokens literales comunes</td>
+<td>Revisión manual de sensibilidad y permisos</td>
+</tr>
+</tbody>
+</table>
+<p>El control de patrones no es un escáner exhaustivo de secretos. Las revisiones automáticas complementan la revisión de cambios y no acreditan cumplimiento normativo.</p>
+<h2 id="reproduccion">Reproducción</h2>
+<pre><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-ci.txt
+python herramientas/validar_repositorio.py
+python herramientas/ejecutar_pruebas.py
+python herramientas/comprobar_sintaxis.py
+ansible-lint
+</code></pre>
+<p>Las fixtures de pruebas son sintéticas. Los validadores y clientes se prueban contra esos datos o transportes simulados. La falta de credenciales reales forma parte del aislamiento de los tests.</p>
+<h2 id="criterios-de-laboratorio">Criterios de laboratorio</h2>
+<p>Antes de declarar un proyecto validado: registrar revisión de Git, versiones del EE y servicios, inventario, inputs revisados, ejecución real y salida sanitizada. Comprobar el efecto funcional y probar recuperación en un destino de laboratorio independiente.</p>
+<p>En P003, incluir el manifiesto y hash del lote aprobado, estado base de ambos ambientes, resultado de DEV, decisión de reinicio y aprobación para QA. La compatibilidad efectiva del adaptador DNF4 y de los RPM firmados se verifica en Rocky/RHEL con una transacción real autorizada.</p>
+<h2 id="registro-local">Registro local</h2>
+<p>Los resultados ejecutados para esta edición se documentan en <a href="resultado-validacion.json.html">resultado-validacion.json</a>. La validación de infraestructura anterior consta en la <a href="../operacion/bitacora.md.html">bitácora</a>.</p>
+<h3 id="resultado-del-14-de-diciembre-de-2026">Resultado del 14 de diciembre de 2026</h3>
+<table>
+<thead>
+<tr>
+<th>Comprobación</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catálogo y referencias Markdown</td>
+<td>Veinte proyectos, sin referencias locales rotas</td>
+</tr>
+<tr>
+<td>Sintaxis de Ansible</td>
+<td>32 de 32 playbooks correctos</td>
+</tr>
+<tr>
+<td>Pruebas unitarias</td>
+<td>72 casos aprobados en ocho suites</td>
+</tr>
+<tr>
+<td>Ansible Lint</td>
+<td>Cero fallos de reglas; perfil requerido <code>basic</code></td>
+</tr>
+<tr>
+<td>Casos de ejecución aislada</td>
+<td>Nueve escenarios de captura, deriva y rechazo de autorizaciones aprobados</td>
+</tr>
+<tr>
+<td>Portal</td>
+<td>Búsqueda, filtro por dominio, estado vacío y pausa comprobados</td>
+</tr>
+<tr>
+<td>Pantalla móvil</td>
+<td>390 px, sin desbordamiento horizontal</td>
+</tr>
+<tr>
+<td>Movimiento reducido</td>
+<td>Preferencia del sistema respetada</td>
+</tr>
+</tbody>
+</table>
+<p>Entorno de comprobación: Python 3.12.16, ansible-core 2.16.19 y ansible-lint 24.12.2. La inspección del portal utilizó Chromium 133 en un entorno aislado. Las pruebas no alteraron la paquetería de DEV ni QA. Los controles del portal y los casos unitarios se realizaron con datos locales y simulados.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

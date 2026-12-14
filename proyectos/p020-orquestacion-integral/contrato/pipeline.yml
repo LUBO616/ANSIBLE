@@ -1,0 +1,35 @@
+---
+esquema: 1
+nombre: P020 - Promocion de parches con evidencia
+etapas:
+  - id: preparar
+    proyecto: P003
+    resultado: lote_inmutable_y_hash
+  - id: secretos
+    proyecto: P009
+    resultado: identidad_temporal_del_orquestador
+  - id: observar_antes
+    proyecto: P013
+    resultado: ventana_previa_conservada
+  - id: aplicar_dev
+    proyecto: P003
+    resultado: job_dev_aplicar_successful
+  - id: reinicio_dev
+    proyecto: P003
+    condicion: reinicio_necesario_y_autorizado
+    resultado: disponibilidad_restaurada
+  - id: postcheck_dev
+    proyecto: P003
+    resultado: job_dev_postcheck_successful
+  - id: aprobacion
+    responsable: operador_autorizado
+    resultado: commit_hash_jobs_y_destino_qa_firmados
+  - id: promover
+    proyecto: P020
+    resultado: mismo_lote_aplicado_en_qa
+  - id: postcheck_qa
+    proyecto: P003
+    resultado: validacion_tecnica_y_funcional
+  - id: cerrar
+    proyecto: P019
+    resultado: correlacion_concert_aap_y_evidencia_conservada

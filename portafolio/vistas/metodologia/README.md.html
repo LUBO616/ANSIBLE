@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Método de ingeniería · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / metodologia/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="metodo-de-ingenieria">Método de ingeniería</h1>
+<h2 id="ciclo-de-cambio">Ciclo de cambio</h2>
+<ol>
+<li><strong>Definir.</strong> Objetivo, responsable, sistemas incluidos, ventana y criterio de éxito.</li>
+<li><strong>Observar.</strong> Comprobar conectividad, identidad, capacidad, servicios y línea base.</li>
+<li><strong>Preparar.</strong> Fijar revisión de código, artefactos y recuperación verificable.</li>
+<li><strong>Ejecutar en DEV.</strong> Autorizar el alcance y registrar el identificador de ejecución.</li>
+<li><strong>Evaluar.</strong> Comparar el resultado técnico y funcional con el criterio de aceptación.</li>
+<li><strong>Promover a QA.</strong> Usar los mismos artefactos con aprobación independiente.</li>
+<li><strong>Cerrar.</strong> Publicar un resumen revisado, documentar desviaciones y mantener los datos sensibles fuera de Git.</li>
+</ol>
+<h2 id="estados-de-un-proyecto">Estados de un proyecto</h2>
+<table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Evidencia necesaria</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Diseñado</td>
+<td>Objetivo, entradas, salidas, límites y recuperación</td>
+</tr>
+<tr>
+<td>Implementado</td>
+<td>Código y documentación completos para el alcance declarado</td>
+</tr>
+<tr>
+<td>Verificado localmente</td>
+<td>Sintaxis y pruebas reproducibles sobre código o datos sintéticos</td>
+</tr>
+<tr>
+<td>Validado en DEV</td>
+<td>Ejecución real, revisión de código, artefacto, resultado y validación funcional</td>
+</tr>
+<tr>
+<td>Validado en QA</td>
+<td>Promoción del mismo cambio y aprobación registrada</td>
+</tr>
+</tbody>
+</table>
+<p>La verificación local no implica validación contra las plataformas del laboratorio. Cada proyecto delimita las dependencias de su ambiente. Un ejemplo de configuración se identifica como ejemplo; los logs ficticios no se presentan como evidencia real.</p>
+<h2 id="control-del-cambio">Control del cambio</h2>
+<p>Un registro mínimo contiene <code>id_cambio</code>, responsable, ambiente, inventario, revisión de Git, hash del artefacto, inicio/fin con zona horaria, aprobador, resultados y referencia de recuperación. Los secretos se referencian por nombre de credencial, sin copiar sus valores.</p>
+<p>DEV y QA deben ser comparables. Si la línea base diverge, se prepara y evalúa un plan nuevo. Congelar una rama de Git no congela los repositorios RPM ni las imágenes de contenedor: cada tipo de artefacto necesita su identidad inmutable.</p>
+<h2 id="como-medir">Cómo medir</h2>
+<ul>
+<li>Inventario: sistemas consultados y sistemas sin respuesta.</li>
+<li>Configuración: elementos conformes y desviaciones detectadas.</li>
+<li>Parches: avisos de seguridad, paquetes y versiones; no equiparar paquetes a CVE.</li>
+<li>Disponibilidad: prueba funcional antes/después y duración de la interrupción.</li>
+<li>Recuperación: punto recuperado, duración y datos perdidos frente al objetivo.</li>
+</ul>
+<p>Las mediciones se publican después de ejecutarse. Cifras de ejemplo, pruebas unitarias y resultados del laboratorio se mantienen identificados por separado.</p>
+<h2 id="cierre-y-reversion">Cierre y reversión</h2>
+<p>Detener una operación si cambia el alcance, falla una verificación de identidad o falta el artefacto aprobado. La reversión es específica de cada proyecto. Un snapshot de disco conserva un estado anterior del almacenamiento, mientras que un respaldo independiente permite afrontar la pérdida del origen. Las aplicaciones con datos requieren criterios de consistencia y aceptación propios.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

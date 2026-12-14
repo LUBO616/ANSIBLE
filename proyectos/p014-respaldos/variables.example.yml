@@ -1,0 +1,6 @@
+---
+operacion_respaldo: plan
+autorizar_cambios: false
+origenes_respaldo:
+  - /opt/laboratorio/datos
+destino_respaldo: /mnt/backups/p014

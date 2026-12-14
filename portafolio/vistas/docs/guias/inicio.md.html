@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inicio del repositorio · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/guias/inicio.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="inicio-del-repositorio">Inicio del repositorio</h1>
+<h2 id="1-revisar-el-contenido">1. Revisar el contenido</h2>
+<p>Abrir <code>portafolio/index.html</code> en un navegador para recorrer la presentación. El portal utiliza archivos locales, sin CDN ni telemetría. Desde la raíz, consultar el <a href="../../proyectos/README.md.html">catálogo</a> y elegir un proyecto según su dependencia y alcance.</p>
+<h2 id="2-preparar-un-entorno-de-validacion">2. Preparar un entorno de validación</h2>
+<p>Ejecutar en una estación de desarrollo Linux o WSL2, no en un host que se desea mantener sin actualizaciones:</p>
+<pre><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-ci.txt
+python herramientas/validar_repositorio.py
+python herramientas/ejecutar_pruebas.py
+python herramientas/comprobar_sintaxis.py
+ansible-lint
+</code></pre>
+<p>Estas acciones instalan herramientas en el entorno virtual y verifican archivos locales; no despliegan proyectos. Python 3.12 y ansible-core 2.16.19 son la referencia de comprobación de esta entrega. Para otro Execution Environment, repetir las verificaciones y registrar su imagen por digest.</p>
+<h2 id="3-preparar-acceso">3. Preparar acceso</h2>
+<p>Crear una copia privada del <a href="../../inventarios/README.md.html">inventario</a>, sustituir direcciones de documentación y validar las huellas SSH. Usar un usuario administrativo de laboratorio con sudo controlado. No reutilizar la credencial del hipervisor para los nodos gestionados.</p>
+<p>Los comandos de cada proyecto deben ejecutarse desde la raíz salvo indicación explícita. <code>-e @ruta/variables.yml</code> conserva tipos YAML: la cadena <code>"false"</code> no equivale al booleano <code>false</code> en una aprobación.</p>
+<h2 id="4-ejecutar-por-alcance">4. Ejecutar por alcance</h2>
+<p>Comenzar por P001, que consulta facts de Linux. P003 aplica un flujo propio de preparación, lote y aprobación. El resto de los proyectos se ejecuta individualmente conforme a su README. No existe un comando para desplegar los veinte proyectos sobre todos los hosts.</p>
+<h2 id="5-conservar-resultados">5. Conservar resultados</h2>
+<p>Guardar registros completos en un almacenamiento privado. Registrar commit, inventario, configuración, salida y validación funcional. Compartir en Git solo resúmenes sanitizados. El <a href="../calidad/validacion.md.html">informe de calidad</a> describe los controles incluidos en el repositorio.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

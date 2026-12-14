@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P016 · Event-Driven Ansible · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p016-event-driven-ansible/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p016-event-driven-ansible">P016 · Event-Driven Ansible</h1>
+<p>Demostración local de un evento firmado que activa un diagnóstico de solo lectura. La fuente verifica HMAC-SHA256, edad, esquema y servicio permitido; un registro SQLite impide procesar de nuevo un ID aceptado.</p>
+<p><strong>Estado:</strong> implementación de referencia y pruebas unitarias locales; ejecución del rulebook en el Decision Environment pendiente.</p>
+<h2 id="diseno">Diseño</h2>
+<p>El productor genera un evento <strong>simulado</strong> de lab-web.service en DEV. La fuente no abre un puerto ni recibe solicitudes de Internet. El rulebook únicamente consulta el estado del servicio; no reinicia procesos ni aplica remediaciones.</p>
+<p>Se acepta una antigüedad máxima de cinco minutos y un adelanto máximo de treinta segundos. La fuente admite como máximo cien eventos y un archivo de un MiB. La deduplicación evita repeticiones, pero no constituye entrega exactamente una vez: un fallo después de registrar el evento y antes de ejecutar el diagnóstico puede perder esa acción. En producción se requiere una cola persistente y confirmación de procesamiento.</p>
+<h2 id="ejecucion-local">Ejecución local</h2>
+<p>Requiere ansible-rulebook, ansible-runner y sus dependencias de runtime instaladas en un entorno específico. El plugin utiliza solamente biblioteca estándar de Python; no depende de una colección adicional.</p>
+<p>Desde esta carpeta, preparar un directorio privado y una clave temporal:</p>
+<pre><code class="language-bash">install -d -m 0700 /var/tmp/p016-demo
+export EVENTOS_HMAC_KEY=&quot;$(python3 -c 'import secrets; print(secrets.token_hex(32))')&quot;
+python3 herramientas/generar_evento.py --salida /var/tmp/p016-demo/eventos.jsonl
+ansible-rulebook --rulebook rulebooks/diagnostico.yml --inventory /ruta/privada/inventario.yml --source-dir fuentes --vars variables.example.yml
+unset EVENTOS_HMAC_KEY
+</code></pre>
+<p>El comando de generación exige un archivo nuevo. Para repetir un caso, utilizar otro archivo y ajustar archivo_eventos; conservar el estado para probar la deduplicación.</p>
+<h2 id="aap-y-evolucion">AAP y evolución</h2>
+<p>En una activación administrada, empaquetar el plugin en una colección/Decision Environment aprobado, inyectar la clave como credencial y proveer almacenamiento persistente al registro. Los archivos de este ejemplo local no aparecen automáticamente en un contenedor de EDA. La promoción a una acción de cambio requiere una plantilla acotada, aprobación y límites de concurrencia; no basta con cambiar el nombre del playbook.</p>
+<h2 id="validacion-y-reversion">Validación y reversión</h2>
+<p>Ejecutar python3 -m unittest discover -s tests -v. Comprobar aceptación de firma válida, rechazo de alteraciones/expiración y persistencia del ID tras reabrir la base. En el runtime EDA, repetir el mismo evento y confirmar que no dispara una segunda consulta. Detener la activación revierte el procesamiento; no hay cambios de sistema que deshacer.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/rulebook/en/latest/sources.html">Fuentes y plugins de ansible-rulebook</a>.</li>
+<li><a href="https://docs.ansible.com/projects/rulebook/en/latest/actions.html">Acciones run_playbook y variables</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

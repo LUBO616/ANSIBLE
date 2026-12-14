@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Capacidad y recuperación en Proxmox · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/operacion/almacenamiento.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="capacidad-y-recuperacion-en-proxmox">Capacidad y recuperación en Proxmox</h1>
+<h2 id="interpretacion-del-thin-provisioning">Interpretación del thin provisioning</h2>
+<p>Un thin volume puede anunciar una capacidad mayor que sus bloques físicos ocupados. La suma de los tamaños virtuales no indica por sí sola que el pool esté lleno. Para operar se revisan <code>Data%</code>, <code>Meta%</code>, espacio libre del VG, estado del thin pool y crecimiento esperado de snapshots.</p>
+<p>En la línea base registrada, <code>local-lvm</code> tenía aproximadamente 17.30 % de uso después de los snapshots de DEV/QA; <code>concert-ssd</code>, 11.28 %; <code>vm-storage</code>, 0 % de datos asignados. Son observaciones históricas, no métricas en tiempo real.</p>
+<pre><code class="language-bash">pvesm status
+lvs -a -o vg_name,lv_name,lv_size,data_percent,metadata_percent,lv_attr,seg_monitor
+vgs -o vg_name,vg_size,vg_free
+dmsetup status --target thin-pool
+lvmconfig --type full activation/thin_pool_autoextend_threshold activation/thin_pool_autoextend_percent
+</code></pre>
+<p><code>thin_pool_autoextend_threshold=100</code> desactiva la extensión automática. Que un pool esté monitorizado no garantiza espacio para ampliarlo. El porcentaje de ampliación se compara con el espacio libre real del VG; por ejemplo, ampliar un pool de unos 320 GiB en 20 % requiere aproximadamente 64 GiB, más que una reserva de 16 GiB. No modificar umbrales sin calcular capacidad y probar alertamiento.</p>
+<h2 id="snapshot-y-respaldo">Snapshot y respaldo</h2>
+<p>Un snapshot conserva bloques en el mismo almacenamiento. Es útil para volver a una línea base, pero depende de la disponibilidad de ese pool. Un respaldo se guarda en otro destino y requiere una prueba de restauración. Documentar consistencia de aplicaciones, retención, espacio y verificación de copia.</p>
+<p>Los snapshots fríos <code>aap-base-20261211</code> y <code>p003-base-20261214</code> corresponden a momentos concretos. El de AAP es anterior a ajustes posteriores de red e inventarios; debe identificarse como esa versión de la plataforma. No restaurarlo como si incluyera cambios más recientes.</p>
+<h2 id="inspeccion-antes-de-eliminar-un-recurso">Inspección antes de eliminar un recurso</h2>
+<p>Comparar configuraciones de VMs y contenedores, snapshots, volúmenes adjuntos y no utilizados, respaldos, jobs y referencias de almacenamiento. Una coincidencia numérica de VMID no demuestra propiedad de datos. Las eliminaciones se realizan sobre una lista revisada de identificadores completos; no se incluyen procedimientos masivos de destrucción en este repositorio.</p>
+<h2 id="ante-errores-de-es">Ante errores de E/S</h2>
+<p>Conservar logs, mapear serial/WWN/PVID y relaciones del dispositivo antes de reactivar. Un cambio de <code>/dev/sdc</code> a <code>/dev/sdd</code> no identifica otro disco por sí mismo. No ejecutar <code>pvcreate</code>, <code>mkfs</code> ni reparar metadatos de un pool activo como respuesta genérica a un error de I/O.</p>
+<p>Fuentes: <a href="https://pve.proxmox.com/pve-docs/pve-admin-guide.html">guía de administración de Proxmox</a>, <a href="https://man7.org/linux/man-pages/man7/lvmthin.7.html">LVM thin provisioning</a>. Datos históricos: <a href="bitacora.md.html">bitácora</a>.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

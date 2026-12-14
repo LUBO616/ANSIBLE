@@ -1,0 +1,20 @@
+---
+- name: P018 | Auditar permisos sin corregirlos
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Consultar archivos de la politica
+      ansible.builtin.import_tasks: ../tasks/leer.yml
+    - name: Mostrar desviacion de cada objetivo
+      ansible.builtin.debug:
+        msg:
+          ruta: '{{ item.item.ruta }}'
+          modo_actual: '{{ item.stat.mode }}'
+          modo_esperado: '{{ item.item.modo }}'
+          propietario_actual: '{{ item.stat.uid }}:{{ item.stat.gid }}'
+          conforme: '{{ item.stat.mode == item.item.modo and item.stat.uid == 0 and item.stat.gid == 0
+            }}'
+      loop: '{{ p018_archivos.results }}'
+      loop_control:
+        label: '{{ item.item.ruta }}'

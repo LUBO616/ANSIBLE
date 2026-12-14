@@ -1,0 +1,17 @@
+---
+name: Propuesta de mejora
+description: Proponer un escenario de automatización y sus criterios de aceptación.
+title: '[Mejora] '
+body:
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Problema y valor esperado
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Alcance, validación y recuperación
+    validations:
+      required: true

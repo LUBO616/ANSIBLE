@@ -1,0 +1,20 @@
+---
+all:
+  vars:
+    ansible_user: admin
+    ansible_python_interpreter: /usr/bin/python3
+  children:
+    p003_objetivos:
+      children:
+        p003_dev:
+          hosts:
+            dev01.example.test:
+              ansible_host: 192.0.2.110
+              p003_ambiente_host: dev
+              p003_vmid: 110
+        p003_qa:
+          hosts:
+            qa01.example.test:
+              ansible_host: 192.0.2.111
+              p003_ambiente_host: qa
+              p003_vmid: 111

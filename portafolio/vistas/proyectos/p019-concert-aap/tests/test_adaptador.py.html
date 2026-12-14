@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>test_adaptador.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p019-concert-aap/tests/test_adaptador.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>test_adaptador.py</h1><pre class="codigo-fuente"><code>import importlib.util
+from pathlib import Path
+import unittest
+S=importlib.util.spec_from_file_location(&quot;adaptador&quot;,Path(__file__).parents[1]/&quot;herramientas/preparar_solicitud.py&quot;)
+M=importlib.util.module_from_spec(S);S.loader.exec_module(M)
+class TestAdaptador(unittest.TestCase):
+    def setUp(self):
+        self.entrada={&quot;id_evento&quot;:&quot;00000000-0000-4000-8000-000000000001&quot;,&quot;id_cambio&quot;:&quot;TEST-001&quot;,
+          &quot;ambiente&quot;:&quot;dev&quot;,&quot;revision&quot;:&quot;a&quot;*40,&quot;lote_id&quot;:&quot;P003-prueba&quot;,&quot;lote_sha256&quot;:&quot;b&quot;*64,
+          &quot;snapshot_previo&quot;:&quot;110:base&quot;,&quot;aprobacion_dev&quot;:&quot;&quot;}
+        self.mapa={&quot;esquema&quot;:1,&quot;revision_aprobada&quot;:&quot;a&quot;*40,
+          &quot;ambientes&quot;:{&quot;dev&quot;:{&quot;plantilla&quot;:7,&quot;inventario&quot;:2,&quot;proyecto&quot;:3},
+                       &quot;qa&quot;:{&quot;plantilla&quot;:8,&quot;inventario&quot;:4,&quot;proyecto&quot;:3}}}
+    def test_mapa_decide_ids(self):
+        r=M.transformar(self.entrada,self.mapa)
+        self.assertEqual(r[&quot;plantilla&quot;],7)
+        self.assertEqual(r[&quot;limite&quot;],&quot;dev01.lab&quot;)
+    def test_no_acepta_id_inyectado(self):
+        self.entrada[&quot;plantilla&quot;]=999
+        with self.assertRaises(ValueError):
+            M.transformar(self.entrada,self.mapa)
+    def test_no_promueve_sin_aprobacion(self):
+        self.entrada[&quot;ambiente&quot;]=&quot;qa&quot;
+        with self.assertRaises(ValueError):
+            M.transformar(self.entrada,self.mapa)
+    def test_revision_no_aprobada(self):
+        self.entrada[&quot;revision&quot;]=&quot;c&quot;*40
+        with self.assertRaises(ValueError):
+            M.transformar(self.entrada,self.mapa)
+if __name__==&quot;__main__&quot;:
+    unittest.main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

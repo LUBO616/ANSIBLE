@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P009 · Consumo protegido de secretos en Vault · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p009-secretos-vault/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p009-consumo-protegido-de-secretos-en-vault">P009 · Consumo protegido de secretos en Vault</h1>
+<p><strong>Estado:</strong> integración de referencia implementada; validación con el Vault del laboratorio pendiente.</p>
+<h2 id="objetivo">Objetivo</h2>
+<p>Comprobar que una automatización puede leer una versión determinada de un secreto KVv2 con una identidad de alcance limitado, validando TLS y sin imprimir sus valores. El playbook revisa la política del token, rechaza tokens root, consulta una versión explícita y verifica campos obligatorios. La evidencia contiene únicamente el resultado, la versión y el número de campos validados.</p>
+<p>El recorrido es <strong>credencial AAP → entorno del Execution Environment → API HTTPS de Vault → validación en memoria</strong>. No se escriben secretos en archivos, artefactos de AAP o Git. Las tareas que procesan la respuesta usan <code>no_log</code> y las variables de respuesta se vacían al finalizar.</p>
+<h2 id="preparacion-de-vault">Preparación de Vault</h2>
+<p>Un administrador debe habilitar y configurar el montaje KVv2, crear el secreto de prueba y emitir una identidad con la política incluida en <code>vault/politica-lectura.hcl</code>. El archivo representa un alcance mínimo de ejemplo, no se aplica automáticamente. Ajustar las dos rutas en conjunto con las variables del proyecto. Un token de corta duración debe tener solo los permisos requeridos.</p>
+<p>La inicialización del servidor, claves de unseal, claves de CA y tokens root pertenecen a procedimientos de administración separados y nunca se incorporan al proyecto.</p>
+<h2 id="entradas">Entradas</h2>
+<table>
+<thead>
+<tr>
+<th>Entrada</th>
+<th>Ubicación</th>
+<th>Descripción</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VAULT_ADDR</code></td>
+<td>Entorno</td>
+<td>URL HTTPS sin barra final.</td>
+</tr>
+<tr>
+<td><code>VAULT_TOKEN</code></td>
+<td>Credencial secreta</td>
+<td>Token de lectura; no se incluye en comandos.</td>
+</tr>
+<tr>
+<td><code>VAULT_CACERT</code></td>
+<td>Entorno</td>
+<td>Ruta a la CA PEM accesible desde el ejecutor.</td>
+</tr>
+<tr>
+<td><code>p009_montaje</code></td>
+<td>YAML</td>
+<td>Montaje KVv2, por ejemplo <code>kv-lab</code>.</td>
+</tr>
+<tr>
+<td><code>p009_ruta</code></td>
+<td>YAML</td>
+<td>Ruta lógica dentro del montaje.</td>
+</tr>
+<tr>
+<td><code>p009_version</code></td>
+<td>YAML</td>
+<td>Número entero de versión a consultar.</td>
+</tr>
+<tr>
+<td><code>p009_campos_requeridos</code></td>
+<td>YAML</td>
+<td>Campos de texto no vacíos que debe contener el secreto.</td>
+</tr>
+</tbody>
+</table>
+<p>El endpoint KVv2 incluye <code>/data/</code>; no es intercambiable con KVv1. La CA del transporte debe validar el servidor Vault, incluidos los SAN del certificado para el nombre o dirección usada.</p>
+<h2 id="ejecucion">Ejecución</h2>
+<p>Con las variables de entorno inyectadas por el gestor de credenciales:</p>
+<pre><code class="language-bash">ansible-playbook -i inventarios/ejemplo.yml playbooks/consultar.yml -e @/ruta/privada/p009.yml
+</code></pre>
+<p>El trabajo no necesita credencial SSH porque corre en el ejecutor. Aun con <code>--check</code> realiza las consultas GET para verificar el acceso; no modifica el secreto. Es preferible ejecutar este diagnóstico como trabajo normal para registrar claramente su propósito.</p>
+<h2 id="aap">AAP</h2>
+<p><code>aap/tipo-credencial.yml</code> contiene la definición del tipo personalizado: entradas, variables de entorno y archivo temporal para la CA. Crear el tipo y una instancia desde la administración de AAP, asignarla solo a las plantillas autorizadas y conservar la revisión SCM fija. La sección <code>inputs</code> y la sección <code>injectors</code> se pueden copiar a sus campos de configuración correspondientes; el documento completo no es un playbook.</p>
+<p>No adjuntar dos credenciales que inyecten los mismos nombres de entorno. No utilizar variables extra para transportar el token. El siguiente proyecto presenta autenticación AppRole para operaciones de PKI.</p>
+<h2 id="validacion-y-criterios">Validación y criterios</h2>
+<p>Probar una versión existente, una inexistente, una eliminada y un token sin permiso de lectura. Los tres casos no autorizados deben detener el trabajo. Confirmar en el registro de auditoría de Vault la operación y la identidad, sin añadir los valores del secreto al informe de evidencias.</p>
+<p>La comprobación de campos valida disponibilidad y formato; no demuestra que una contraseña funcione contra una aplicación externa. Para integrar el secreto en un módulo consumidor, mantener <code>no_log</code> también en esa tarea y evitar devolverlo mediante <code>set_stats</code>.</p>
+<h2 id="reversion">Reversión</h2>
+<p>La lectura no altera el secreto. Para retirar acceso, revocar la credencial o modificar su política desde el procedimiento administrativo autorizado. La supresión de un secreto KVv2 o sus versiones no forma parte de este proyecto.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2">HashiCorp: API KVv2</a>.</li>
+<li><a href="https://developer.hashicorp.com/vault/api-docs/auth/token">HashiCorp: API de tokens</a>.</li>
+<li><a href="https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.6/secure-assembly_controller_custom_credentials">Red Hat: tipos de credenciales personalizados</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

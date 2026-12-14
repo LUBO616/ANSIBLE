@@ -1,0 +1,16 @@
+---
+- name: Crear directorio privado de herramientas
+  ansible.builtin.file:
+    path: /var/lib/p003/bin
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Instalar la herramienta de la revisión actual
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../herramientas/lote.py"
+    dest: /var/lib/p003/bin/lote.py
+    owner: root
+    group: root
+    mode: '0700'

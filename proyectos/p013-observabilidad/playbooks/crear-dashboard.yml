@@ -1,0 +1,56 @@
+---
+- name: P013 | Crear dashboard sin sobrescribir uno existente
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Validar destino y autorizacion
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - not ansible_check_mode
+          - grafana_url | default('') is match('^https://[A-Za-z0-9.:-]+(:[0-9]+)?$')
+          - grafana_namespace | default('default') is match('^[a-z0-9-]+$')
+          - lookup('ansible.builtin.env', 'GRAFANA_TOKEN') | length > 0
+      no_log: true
+    - name: Consultar dashboard por identificador
+      ansible.builtin.uri:
+        url: >-
+          {{ grafana_url }}/apis/dashboard.grafana.app/v1/namespaces/{{ grafana_namespace | default('default')
+          }}/dashboards/p013-linux-laboratorio
+        headers:
+          Authorization: Bearer {{ lookup('ansible.builtin.env', 'GRAFANA_TOKEN') }}
+        validate_certs: true
+        follow_redirects: none
+        unredirected_headers:
+          - Authorization
+        status_code:
+          - 200
+          - 404
+      register: p013_existente
+      no_log: true
+    - name: Crear dashboard en la API versionada
+      ansible.builtin.uri:
+        url: '{{ grafana_url }}/apis/dashboard.grafana.app/v1/namespaces/{{ grafana_namespace | default(''default'')
+          }}/dashboards'
+        method: POST
+        headers:
+          Authorization: Bearer {{ lookup('ansible.builtin.env', 'GRAFANA_TOKEN') }}
+        body_format: json
+        body:
+          metadata:
+            name: p013-linux-laboratorio
+          spec: '{{ lookup(''ansible.builtin.file'', playbook_dir + ''/../grafana/dashboard.json'') |
+            from_json }}'
+        validate_certs: true
+        follow_redirects: none
+        unredirected_headers:
+          - Authorization
+        status_code: 201
+      when: p013_existente.status == 404
+      changed_when: true
+      no_log: true
+    - name: Informar resultado
+      ansible.builtin.debug:
+        msg: '{{ ''Dashboard creado.'' if p013_existente.status == 404 else ''Dashboard existente conservado;
+          no se ha sobrescrito.'' }}'

@@ -1,0 +1,3 @@
+---
+p001_directorio_salida: "{{ playbook_dir }}/../salidas"
+p001_incluir_paquetes: false

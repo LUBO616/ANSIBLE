@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plan de validación y aceptación · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/docs/validacion.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="plan-de-validacion-y-aceptacion">Plan de validación y aceptación</h1>
+<h2 id="niveles-de-evidencia">Niveles de evidencia</h2>
+<table>
+<thead>
+<tr>
+<th>Nivel</th>
+<th>Comprueba</th>
+<th>No demuestra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>YAML y sintaxis Ansible</td>
+<td>Estructura de playbooks y resolución de tareas</td>
+<td>Acceso real, firmas RPM o éxito de la transacción</td>
+</tr>
+<tr>
+<td>Pruebas unitarias offline</td>
+<td>Rechazo de datos alterados y guardas del motor</td>
+<td>Compatibilidad completa de DNF4 con una VM concreta</td>
+</tr>
+<tr>
+<td>Laboratorio DEV</td>
+<td>Transacción real, arranque y pruebas funcionales</td>
+<td>Aprobación para QA o estabilidad prolongada</td>
+</tr>
+<tr>
+<td>Promoción QA</td>
+<td>Mismo lote y código en el segundo ambiente</td>
+<td>Cumplimiento universal o aptitud automática para producción</td>
+</tr>
+</tbody>
+</table>
+<p>Los fixtures de pruebas contienen bytes sintéticos y se crean en directorios temporales. Nunca se presentan como paquetes firmados ni evidencia del laboratorio.</p>
+<h2 id="casos-que-debe-completar-la-ejecucion-dev">Casos que debe completar la ejecución DEV</h2>
+<table>
+<thead>
+<tr>
+<th>Caso</th>
+<th>Resultado requerido</th>
+<th>Evidencia</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Precheck de DEV y QA</td>
+<td>Salud aceptable; líneas base equivalentes</td>
+<td>Jobs y huellas</td>
+</tr>
+<tr>
+<td>Preparación de lote</td>
+<td>RPMDB sin cambios y bundle verificable</td>
+<td>Manifiesto, hash, salida</td>
+</tr>
+<tr>
+<td>Hash incorrecto</td>
+<td>Error antes de abrir transacción</td>
+<td>Job negativo</td>
+</tr>
+<tr>
+<td>RPM alterado</td>
+<td>Rechazo de integridad</td>
+<td>Prueba offline o copia de laboratorio</td>
+</tr>
+<tr>
+<td>Dependencia faltante</td>
+<td>Rechazo; no descarga alternativa en aplicación</td>
+<td>Job negativo</td>
+</tr>
+<tr>
+<td>Firma no confiada</td>
+<td>Error; no importar claves automáticamente</td>
+<td>Job negativo controlado</td>
+</tr>
+<tr>
+<td>Línea base diferente</td>
+<td>Rechazo antes de instalar</td>
+<td>Job negativo en clon aislado</td>
+</tr>
+<tr>
+<td>Aplicación DEV</td>
+<td>Conjunto final exacto</td>
+<td>Recibo, manifiesto y RPMDB</td>
+</tr>
+<tr>
+<td>Segunda aplicación</td>
+<td>Sin cambio de paquetes</td>
+<td>Recibo <code>cambiado=false</code></td>
+</tr>
+<tr>
+<td>Reinicio</td>
+<td>SSH recuperado y kernel esperado</td>
+<td>Job y <code>kernel_activo</code></td>
+</tr>
+<tr>
+<td>Salud final</td>
+<td>SELinux, servicios y prueba funcional correctos</td>
+<td>Postcheck y prueba de aplicación</td>
+</tr>
+<tr>
+<td>Recuperación</td>
+<td>Retorno a línea base en un clon de prueba</td>
+<td>Registro de snapshot y huella</td>
+</tr>
+</tbody>
+</table>
+<p>Las pruebas negativas con RPMs o firmas reales se hacen sobre copias del artefacto y clones desechables. Nunca se altera el bundle aprobado ni se desconfía una clave del sistema de uso normal para fabricar una falla.</p>
+<h2 id="aprobacion-qa">Aprobación QA</h2>
+<p>Registrar responsable, fecha, ventana, referencia del cambio, IDs de jobs DEV, SHA Git, SHA-256 de lote y resultado funcional. En QA se exige el mismo artefacto; cualquier modificación abre otro ciclo DEV.</p>
+<p>La aceptación requiere todos estos resultados:</p>
+<ul>
+<li>Transacción exacta del manifiesto, sin RPMs adicionales de un repositorio remoto.</li>
+<li>RPMDB final equivalente entre DEV y QA para ese lote.</li>
+<li>Kernel esperado activo después del reinicio autorizado.</li>
+<li>Servicios críticos y prueba de aplicación correctos.</li>
+<li>Evidencia conservada fuera de la VM y recuperación practicable.</li>
+</ul>
+<h2 id="registro-de-ejecucion">Registro de ejecución</h2>
+<p>El registro de cambio debe incluir <code>fecha</code>, <code>ambiente</code>, <code>revision_git</code>, <code>sha256_lote</code>, <code>huella_rpm_antes</code>, <code>huella_rpm_despues</code>, <code>snapshot</code>, <code>job_id</code>, <code>aprobacion</code>, <code>prueba_funcional</code> y <code>resultado</code>. No se almacenan contraseñas, claves privadas, tokens ni archivos de configuración con credenciales en las evidencias publicadas.</p>
+<h2 id="estado-de-esta-entrega">Estado de esta entrega</h2>
+<p>Se incluyen código, controles, casos offline y procedimientos. La ejecución real del parcheo, la prueba de recuperación y la promoción mediante AAP se mantienen como <strong>pendientes</strong> hasta obtener esos registros. La conectividad del laboratorio es una condición de entrada, no una prueba de que el nuevo motor de lotes ya haya instalado paquetes.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,7 @@
+---
+autorizar_cambios: false
+p010_emision_id: TLS-LAB-001
+p010_montaje: pki-lab
+p010_rol: servidores-lab
+p010_auth_montaje: approle
+p010_ttl_horas: 12

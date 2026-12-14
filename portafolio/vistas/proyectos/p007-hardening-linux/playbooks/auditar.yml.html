@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>auditar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p007-hardening-linux/playbooks/auditar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>auditar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P007 | Auditar superficie básica sin cambiarla
+  hosts: laboratorio
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Consultar configuración efectiva de SSH
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -T]
+      register: p007_ssh
+      changed_when: false
+      check_mode: false
+
+    - name: Consultar parámetros de protección
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, &quot;{{ item }}&quot;]
+      loop:
+        - kernel.kptr_restrict
+        - kernel.dmesg_restrict
+        - fs.protected_hardlinks
+        - fs.protected_symlinks
+      register: p007_sysctl
+      changed_when: false
+      check_mode: false
+
+    - name: Obtener estado de servicios
+      ansible.builtin.service_facts:
+
+    - name: Mostrar alcance de la revisión
+      ansible.builtin.debug:
+        msg:
+          selinux: &quot;{{ ansible_facts.selinux.status | default(&#x27;no_disponible&#x27;) }}&quot;
+          modo_selinux: &quot;{{ ansible_facts.selinux.mode | default(&#x27;no_disponible&#x27;) }}&quot;
+          ssh: &quot;{{ p007_ssh.stdout_lines | select(&#x27;match&#x27;, &#x27;^(permitrootlogin|passwordauthentication|pubkeyauthentication|usepam) &#x27;) | list }}&quot;
+          firewalld: &quot;{{ ansible_facts.services[&#x27;firewalld.service&#x27;].state | default(&#x27;no_instalado&#x27;) }}&quot;
+          parametros: &quot;{{ p007_sysctl.results | map(attribute=&#x27;stdout&#x27;) | list }}&quot;
+          orden_parametros: [kernel.kptr_restrict, kernel.dmesg_restrict, fs.protected_hardlinks, fs.protected_symlinks]
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

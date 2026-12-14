@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>restaurar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../../index.html"><img src="../../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../../index.html#proyectos">Proyectos</a><a href="../../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../../index.html">LUBO616</a> / proyectos/p007-hardening-linux/playbooks/tareas/restaurar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>restaurar.yml</h1><pre class="codigo-fuente"><code>---
+- name: Recuperar archivo de configuración anterior
+  ansible.builtin.copy:
+    content: &quot;{{ p007_manifiesto.contenido_base64 | b64decode }}&quot;
+    dest: /etc/sysctl.d/90-ansible-lab.conf
+    owner: &quot;{{ p007_manifiesto.uid }}&quot;
+    group: &quot;{{ p007_manifiesto.gid }}&quot;
+    mode: &quot;{{ p007_manifiesto.modo }}&quot;
+  when: p007_manifiesto.archivo_existia
+
+- name: Retirar archivo si no existía antes del cambio
+  ansible.builtin.file:
+    path: /etc/sysctl.d/90-ansible-lab.conf
+    state: absent
+  when: not p007_manifiesto.archivo_existia
+
+- name: Restablecer únicamente los cuatro parámetros capturados
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/sysctl
+      - -w
+      - &quot;{{ item.clave }}={{ item.valor }}&quot;
+  loop: &quot;{{ p007_manifiesto.valores }}&quot;
+  loop_control:
+    label: &quot;{{ item.clave }}&quot;
+  changed_when: true
+  when: not ansible_check_mode
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

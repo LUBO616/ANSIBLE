@@ -1,0 +1,107 @@
+---
+- name: P018 | Corregir una politica puntual de permisos
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Exigir autorizacion y cambio identificado
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - id_cambio | default('') is match('^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$')
+          - not ansible_check_mode
+        fail_msg: Usar primero el playbook de auditoria; la correccion requiere autorizacion explicita.
+    - name: Capturar metadatos antes de cambiar
+      ansible.builtin.import_tasks: ../tasks/leer.yml
+    - name: Consultar la existencia de un registro previo
+      ansible.builtin.stat:
+        path: /var/lib/ansible-lab/p018/previo.json
+        follow: false
+      register: p018_previo_stat
+    - name: Exigir que el registro previo, si existe, sea seguro
+      ansible.builtin.assert:
+        that:
+          - >-
+            not p018_previo_stat.stat.exists or (p018_previo_stat.stat.isreg and not p018_previo_stat.stat.islnk
+            and p018_previo_stat.stat.uid == 0 and p018_previo_stat.stat.mode == '0600')
+    - name: Leer registro existente
+      ansible.builtin.slurp:
+        src: /var/lib/ansible-lab/p018/previo.json
+      register: p018_previo
+      when: p018_previo_stat.stat.exists
+    - name: Detenerse si cambio el contenido despues de la primera correccion
+      ansible.builtin.assert:
+        that:
+          - >-
+            item.sha256 == ((p018_previo.content | b64decode | from_json).objetivos | selectattr('ruta',
+            'equalto', item.ruta) | first).sha256
+        fail_msg: El contenido cambio desde la captura original; revisar el nuevo estado antes de modificar
+          permisos.
+      loop: '{{ p018_actual }}'
+      when: p018_previo_stat.stat.exists
+      loop_control:
+        label: '{{ item.ruta }}'
+    - name: Crear directorio privado de recuperacion
+      ansible.builtin.file:
+        path: /var/lib/ansible-lab/p018
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Conservar metadatos originales una sola vez
+      ansible.builtin.copy:
+        dest: /var/lib/ansible-lab/p018/previo.json
+        content: '{{ {''esquema'': 1, ''id_cambio'': id_cambio, ''objetivos'': p018_actual} | to_nice_json
+          }}'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+    - name: Aplicar la politica con recuperacion ante fallo
+      block:
+        - name: Ajustar solo propietario y permisos
+          ansible.builtin.file:
+            path: '{{ item.ruta }}'
+            state: file
+            owner: root
+            group: root
+            mode: '{{ item.modo }}'
+          loop:
+            - ruta: /etc/ssh/sshd_config
+              modo: '0600'
+            - ruta: /etc/crontab
+              modo: '0644'
+        - name: Verificar resultado
+          ansible.builtin.stat:
+            path: '{{ item.ruta }}'
+            follow: false
+          loop:
+            - ruta: /etc/ssh/sshd_config
+              modo: '0600'
+            - ruta: /etc/crontab
+              modo: '0644'
+          register: p018_final
+        - name: Exigir cumplimiento de la politica local
+          ansible.builtin.assert:
+            that:
+              - item.stat.mode == item.item.modo
+              - item.stat.uid == 0
+              - item.stat.gid == 0
+          loop: '{{ p018_final.results }}'
+          loop_control:
+            label: '{{ item.item.ruta }}'
+      rescue:
+        - name: Recuperar metadatos de esta ejecucion
+          ansible.builtin.file:
+            path: '{{ item.ruta }}'
+            state: file
+            owner: '{{ item.uid }}'
+            group: '{{ item.gid }}'
+            mode: '{{ item.modo }}'
+          loop: '{{ p018_actual }}'
+        - name: Registrar fallo y detener
+          ansible.builtin.fail:
+            msg: La correccion fallo; se intento recuperar los metadatos previos. Revisar el resultado
+              completo.

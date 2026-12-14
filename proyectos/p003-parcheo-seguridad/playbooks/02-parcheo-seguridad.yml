@@ -1,0 +1,75 @@
+---
+- name: P003 | Aplicar únicamente la transacción aprobada
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar ambiente
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Validar lote
+      ansible.builtin.import_tasks: tareas/guardas-lote.yml
+
+    - name: Validar autorización
+      ansible.builtin.import_tasks: tareas/guardas-cambio.yml
+
+    - name: Verificar salud antes de cambiar paquetes
+      ansible.builtin.import_tasks: tareas/salud.yml
+  tasks:
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Aplicar el lote local con verificación GPG y de transacción
+      ansible.builtin.command:
+        cmd: >-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py aplicar
+          --archivo {{ p003_lote_archivo | quote }}
+          --sha256 {{ p003_lote_sha256 | quote }}
+          --lote {{ p003_lote_id | quote }}
+          --ambiente {{ ambiente | quote }}
+          --cambio {{ id_cambio | quote }}
+          --revision {{ revision_esperada | quote }}
+          --snapshot {{ p003_snapshot_previo | quote }}
+          --aprobacion-dev {{ (aprobacion_dev | default('')) | quote }}
+          --autorizar
+      register: p003_aplicacion
+      changed_when: p003_aplicacion.rc == 0 and (p003_aplicacion.stdout | from_json).cambiado
+
+    - name: Crear directorio de evidencia local
+      ansible.builtin.file:
+        path: /var/lib/p003/evidencias
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Conservar recibo de la aplicación
+      ansible.builtin.copy:
+        content: "{{ p003_aplicacion.stdout | from_json | to_nice_json }}\n"
+        dest: "/var/lib/p003/evidencias/{{ id_cambio }}-{{ ansible_date_time.epoch }}.json"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Publicar identificadores del resultado
+      ansible.builtin.debug:
+        msg: "{{ p003_aplicacion.stdout | from_json }}"
+
+    - name: Publicar evidencia material para la promoción
+      ansible.builtin.set_stats:
+        data:
+          p003_evidencia:
+            etapa: aplicacion
+            ambiente: "{{ ambiente }}"
+            id_cambio: "{{ id_cambio }}"
+            revision: "{{ revision_esperada }}"
+            lote: "{{ p003_lote_id }}"
+            sha256: "{{ p003_lote_sha256 }}"
+            host: "{{ inventory_hostname }}"
+            huella_rpm: "{{ (p003_aplicacion.stdout | from_json).huella_rpm }}"
+        per_host: false
+        aggregate: false

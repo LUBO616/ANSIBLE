@@ -1,0 +1,44 @@
+# Entornos de desarrollo y cachés
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ansible/
+.cache/
+.DS_Store
+.idea/
+.vscode/
+# Datos del entorno, credenciales y material criptográfico
+.env
+.env.*
+!.env.example
+inventarios/privado/
+**/variables/privadas.yml
+**/*.local.yml
+**/*.local.yaml
+**/*.local.json
+**/credenciales.yml
+**/secrets.yml
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*vault-init*
+*unseal*
+# Salidas operativas; las muestras sintéticas se conservan en pruebas/fixtures
+salidas/
+**/salidas/
+artifacts/
+**/artifacts/
+lotes/
+**/lotes/
+*.rpm
+*.qcow2
+*.vma*
+*.tar.gz
+*.retry
+*.log
+dist/

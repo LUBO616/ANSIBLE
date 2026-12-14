@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>promocion.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p020-orquestacion-integral/herramientas/promocion.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>promocion.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Comprobar una aprobacion firmada y resultados DEV antes de promover el mismo lote a QA.&quot;&quot;&quot;
+import argparse
+from datetime import datetime
+import hashlib
+import hmac
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import time
+S=importlib.util.spec_from_file_location(&quot;aap_api&quot;,Path(__file__).parents[2]/&quot;p017-cicd-aap/herramientas/aap_api.py&quot;)
+aap=importlib.util.module_from_spec(S)
+S.loader.exec_module(aap)
+CAMPOS={&quot;esquema&quot;,&quot;id_aprobacion&quot;,&quot;id_cambio&quot;,&quot;aprobador&quot;,&quot;revision&quot;,&quot;lote_id&quot;,&quot;lote_sha256&quot;,
+        &quot;job_dev_aplicar&quot;,&quot;job_dev_postcheck&quot;,&quot;inventario_dev&quot;,&quot;plantilla_qa&quot;,&quot;inventario_qa&quot;,
+        &quot;proyecto&quot;,&quot;emitida&quot;,&quot;vigente_hasta&quot;,&quot;evidencia_observabilidad&quot;}
+def clave():
+    try:
+        resultado=bytes.fromhex(os.environ.get(&quot;PROMOCION_HMAC_KEY&quot;,&quot;&quot;))
+    except ValueError:
+        raise ValueError(&quot;PROMOCION_HMAC_KEY debe ser hexadecimal.&quot;) from None
+    if len(resultado)&lt;32:
+        raise ValueError(&quot;Se requiere una clave de aprobacion de al menos 32 bytes.&quot;)
+    return resultado
+def canonico(datos):
+    return json.dumps(datos,sort_keys=True,separators=(&quot;,&quot;,&quot;:&quot;),ensure_ascii=False).encode()
+def validar_datos(d,ahora=None):
+    ahora=int(time.time()) if ahora is None else ahora
+    if not isinstance(d,dict) or set(d)!=CAMPOS or d[&quot;esquema&quot;]!=1:
+        raise ValueError(&quot;Esquema de aprobacion incompatible.&quot;)
+    for k in (&quot;id_aprobacion&quot;,&quot;id_cambio&quot;):
+        if not isinstance(d[k],str) or not re.fullmatch(&quot;[A-Za-z0-9][A-Za-z0-9._-]{2,79}&quot;,d[k]):
+            raise ValueError(&quot;Identificador de aprobacion invalido.&quot;)
+    if not re.fullmatch(&quot;P003-[A-Za-z0-9][A-Za-z0-9._-]{0,79}&quot;, d[&quot;lote_id&quot;]):
+        raise ValueError(&quot;El identificador debe pertenecer a un lote P003.&quot;)
+    if not re.fullmatch(&quot;[a-f0-9]{40}&quot;,str(d[&quot;revision&quot;])) or not re.fullmatch(&quot;[a-f0-9]{64}&quot;,str(d[&quot;lote_sha256&quot;])):
+        raise ValueError(&quot;Revision o hash del lote invalido.&quot;)
+    for k in (&quot;job_dev_aplicar&quot;,&quot;job_dev_postcheck&quot;,&quot;inventario_dev&quot;,&quot;plantilla_qa&quot;,&quot;inventario_qa&quot;,&quot;proyecto&quot;,&quot;emitida&quot;,&quot;vigente_hasta&quot;):
+        if type(d[k]) is not int or d[k]&lt;1:
+            raise ValueError(&quot;Identificador o fecha invalida.&quot;)
+    if d[&quot;job_dev_aplicar&quot;]==d[&quot;job_dev_postcheck&quot;]:
+        raise ValueError(&quot;La aplicacion y postcheck deben ser trabajos distintos.&quot;)
+    if not d[&quot;emitida&quot;]-30&lt;=ahora&lt;=d[&quot;vigente_hasta&quot;] or not 0&lt;d[&quot;vigente_hasta&quot;]-d[&quot;emitida&quot;]&lt;=28800:
+        raise ValueError(&quot;Aprobacion vencida, futura o con vigencia mayor de ocho horas.&quot;)
+    if not isinstance(d[&quot;aprobador&quot;],str) or not d[&quot;aprobador&quot;].strip() or len(d[&quot;aprobador&quot;])&gt;100:
+        raise ValueError(&quot;Se requiere una referencia de aprobador.&quot;)
+    if not isinstance(d[&quot;evidencia_observabilidad&quot;],str) or not d[&quot;evidencia_observabilidad&quot;].strip():
+        raise ValueError(&quot;Se requiere referencia a la revision de observabilidad.&quot;)
+    return d
+def firmar(d,key,ahora=None):
+    validar_datos(d,ahora)
+    return {&quot;aprobacion&quot;:d,&quot;firma&quot;:hmac.new(key,canonico(d),hashlib.sha256).hexdigest()}
+def comprobar(sobre,cfg,lote,key,ahora=None):
+    aap.validar_config(cfg)
+    if set(sobre)!={&quot;aprobacion&quot;,&quot;firma&quot;} or not isinstance(sobre[&quot;firma&quot;],str):
+        raise ValueError(&quot;Sobre de aprobacion invalido.&quot;)
+    d=sobre[&quot;aprobacion&quot;]
+    if not hmac.compare_digest(hmac.new(key,canonico(d),hashlib.sha256).hexdigest(),sobre[&quot;firma&quot;]):
+        raise ValueError(&quot;Firma de aprobacion invalida.&quot;)
+    validar_datos(d,ahora)
+    if cfg[&quot;ambiente&quot;]!=&quot;qa&quot; or not cfg[&quot;playbook&quot;].endswith(&quot;/02-parcheo-seguridad.yml&quot;):
+        raise ValueError(&quot;La promocion admite solamente la aplicacion del lote en QA.&quot;)
+    esperado={&quot;id_cambio&quot;:cfg[&quot;id_cambio&quot;],&quot;revision&quot;:cfg[&quot;revision&quot;],&quot;plantilla_qa&quot;:cfg[&quot;plantilla&quot;],
+              &quot;inventario_qa&quot;:cfg[&quot;inventario&quot;],&quot;proyecto&quot;:cfg[&quot;proyecto&quot;],
+              &quot;lote_id&quot;:cfg[&quot;parametros&quot;].get(&quot;p003_lote_id&quot;),&quot;lote_sha256&quot;:cfg[&quot;parametros&quot;].get(&quot;p003_lote_sha256&quot;)}
+    if any(d[k]!=v for k,v in esperado.items()) or cfg[&quot;parametros&quot;].get(&quot;aprobacion_dev&quot;)!=d[&quot;id_aprobacion&quot;]:
+        raise ValueError(&quot;La aprobacion no corresponde a la solicitud QA.&quot;)
+    h=hashlib.sha256()
+    with Path(lote).open(&quot;rb&quot;) as f:
+        for bloque in iter(lambda:f.read(1024*1024),b&quot;&quot;):
+            h.update(bloque)
+    if h.hexdigest()!=d[&quot;lote_sha256&quot;]:
+        raise ValueError(&quot;El artefacto no coincide con el lote aprobado.&quot;)
+    return d
+def fecha(texto):
+    if not isinstance(texto,str):
+        raise ValueError(&quot;Falta fecha de ejecucion AAP.&quot;)
+    dato=datetime.fromisoformat(texto.replace(&quot;Z&quot;,&quot;+00:00&quot;))
+    if dato.tzinfo is None:
+        raise ValueError(&quot;La fecha AAP debe incluir zona horaria.&quot;)
+    return dato
+def verificar_dev(cliente,d):
+    trabajos=[]
+    for campo,playbook in ((&quot;job_dev_aplicar&quot;,&quot;02-parcheo-seguridad.yml&quot;),(&quot;job_dev_postcheck&quot;,&quot;04-postcheck.yml&quot;)):
+        job=cliente.llamar(&quot;GET&quot;,f&quot;{aap.API}/jobs/{d[campo]}/&quot;)
+        if job.get(&quot;status&quot;)!=&quot;successful&quot; or job.get(&quot;scm_revision&quot;)!=d[&quot;revision&quot;]:
+            raise ValueError(&quot;DEV no tiene ejecucion exitosa con la revision aprobada.&quot;)
+        if job.get(&quot;inventory&quot;)!=d[&quot;inventario_dev&quot;] or job.get(&quot;project&quot;)!=d[&quot;proyecto&quot;] or job.get(&quot;limit&quot;)!=&quot;dev01.lab&quot;:
+            raise ValueError(&quot;El trabajo DEV corresponde a otro alcance.&quot;)
+        if job.get(&quot;playbook&quot;)!=&quot;proyectos/p003-parcheo-seguridad/playbooks/&quot;+playbook:
+            raise ValueError(&quot;No corresponde el playbook de evidencia DEV.&quot;)
+        variables=job.get(&quot;extra_vars&quot;,{})
+        if isinstance(variables,str):
+            variables=json.loads(variables)
+        requerido={&quot;ambiente&quot;:&quot;dev&quot;,&quot;id_cambio&quot;:d[&quot;id_cambio&quot;],&quot;revision_esperada&quot;:d[&quot;revision&quot;],
+                   &quot;p003_lote_sha256&quot;:d[&quot;lote_sha256&quot;],&quot;p003_lote_id&quot;:d[&quot;lote_id&quot;]}
+        if not isinstance(variables,dict) or any(variables.get(k)!=v for k,v in requerido.items()):
+            raise ValueError(&quot;Los trabajos DEV no usaron el mismo cambio y lote.&quot;)
+        if campo == &quot;job_dev_postcheck&quot; and variables.get(&quot;p003_exigir_kernel_actual&quot;) is not True:
+            raise ValueError(&quot;El postcheck DEV debe exigir el kernel vigente.&quot;)
+        aap.verificar_host(cliente, d[campo], &quot;dev01.lab&quot;)
+        evidencia = job.get(&quot;artifacts&quot;, {}).get(&quot;p003_evidencia&quot;, {})
+        esperado = {&quot;etapa&quot;: &quot;aplicacion&quot; if campo == &quot;job_dev_aplicar&quot; else &quot;postcheck&quot;,
+                    &quot;ambiente&quot;: &quot;dev&quot;, &quot;id_cambio&quot;: d[&quot;id_cambio&quot;], &quot;revision&quot;: d[&quot;revision&quot;],
+                    &quot;lote&quot;: d[&quot;lote_id&quot;], &quot;sha256&quot;: d[&quot;lote_sha256&quot;], &quot;host&quot;: &quot;dev01.lab&quot;}
+        if not isinstance(evidencia, dict) or any(evidencia.get(k) != v for k, v in esperado.items()):
+            raise ValueError(&quot;Falta evidencia final P003 concordante con el cambio.&quot;)
+        if not re.fullmatch(&quot;[a-f0-9]{64}&quot;, str(evidencia.get(&quot;huella_rpm&quot;, &quot;&quot;))):
+            raise ValueError(&quot;La evidencia no incluye la huella RPM.&quot;)
+        if campo == &quot;job_dev_postcheck&quot; and evidencia.get(&quot;kernel_validado&quot;) is not True:
+            raise ValueError(&quot;La evidencia final no acredita validacion de kernel.&quot;)
+        trabajos.append(job)
+    if trabajos[0][&quot;artifacts&quot;][&quot;p003_evidencia&quot;][&quot;huella_rpm&quot;] != trabajos[1][&quot;artifacts&quot;][&quot;p003_evidencia&quot;][&quot;huella_rpm&quot;]:
+        raise ValueError(&quot;La huella RPM cambio entre aplicacion y postcheck.&quot;)
+    if fecha(trabajos[1].get(&quot;started&quot;))&lt;fecha(trabajos[0].get(&quot;finished&quot;)):
+        raise ValueError(&quot;El postcheck DEV no ocurrio despues de la aplicacion.&quot;)
+    return {&quot;dev_aplicar&quot;:d[&quot;job_dev_aplicar&quot;],&quot;dev_postcheck&quot;:d[&quot;job_dev_postcheck&quot;],&quot;dev_verificado&quot;:True}
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    sub=p.add_subparsers(dest=&quot;operacion&quot;,required=True)
+    f=sub.add_parser(&quot;firmar&quot;)
+    f.add_argument(&quot;--entrada&quot;,type=Path,required=True)
+    f.add_argument(&quot;--salida&quot;,type=Path,required=True)
+    f.add_argument(&quot;--autorizar-promocion&quot;,action=&quot;store_true&quot;)
+    for nombre in (&quot;revisar&quot;,&quot;ejecutar&quot;):
+        a=sub.add_parser(nombre)
+        a.add_argument(&quot;--aprobacion&quot;,type=Path,required=True)
+        a.add_argument(&quot;--config-qa&quot;,type=Path,required=True)
+        a.add_argument(&quot;--lote&quot;,type=Path,required=True)
+        a.add_argument(&quot;--autorizar-cambios&quot;,action=&quot;store_true&quot;)
+        a.add_argument(&quot;--registro&quot;)
+        a.add_argument(&quot;--esperar&quot;,type=int,default=1800)
+    args=p.parse_args()
+    if args.operacion==&quot;firmar&quot;:
+        if args.autorizar_promocion is not True:
+            raise ValueError(&quot;Firmar requiere --autorizar-promocion.&quot;)
+        sobre=firmar(json.loads(args.entrada.read_text()),clave())
+        if not args.salida.is_absolute() or args.salida.resolve()!=args.salida:
+            raise ValueError(&quot;La salida debe ser una ruta absoluta sin enlaces.&quot;)
+        fd=os.open(args.salida,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        with os.fdopen(fd,&quot;w&quot;) as archivo:
+            json.dump(sobre,archivo,indent=2,ensure_ascii=False)
+            archivo.write(&quot;\n&quot;)
+        resultado={&quot;aprobacion&quot;:sobre[&quot;aprobacion&quot;][&quot;id_aprobacion&quot;],&quot;firmada&quot;:True}
+    else:
+        if not 0&lt;=args.esperar&lt;=7200:
+            raise ValueError(&quot;Tiempo de espera fuera de rango.&quot;)
+        cfg=json.loads(args.config_qa.read_text())
+        d=comprobar(json.loads(args.aprobacion.read_text()),cfg,args.lote,clave())
+        cliente=aap.Cliente(os.environ.get(&quot;AAP_URL&quot;,&quot;&quot;),os.environ.get(&quot;AAP_TOKEN&quot;,&quot;&quot;),os.environ.get(&quot;AAP_CA_BUNDLE&quot;))
+        evidencia=verificar_dev(cliente,d)
+        precheck=aap.inspeccionar(cliente,cfg)
+        if args.operacion==&quot;ejecutar&quot;:
+            resultado=aap.lanzar(cliente,cfg,args.autorizar_cambios,args.registro,args.esperar)
+            resultado[&quot;dev&quot;]=evidencia
+        else:
+            resultado={&quot;aprobacion_verificada&quot;:True,&quot;dev&quot;:evidencia,&quot;qa&quot;:precheck,&quot;cambios_ejecutados&quot;:False}
+    print(json.dumps(resultado,ensure_ascii=False))
+if __name__==&quot;__main__&quot;:
+    try:
+        main()
+    except (ValueError,RuntimeError,OSError,KeyError,TypeError) as exc:
+        raise SystemExit(&quot;ERROR: &quot;+str(exc))
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

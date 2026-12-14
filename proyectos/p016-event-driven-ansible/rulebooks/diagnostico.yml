@@ -1,0 +1,18 @@
+---
+- name: P016 | Diagnostico por evento local autorizado
+  hosts: laboratorio
+  execution_strategy: sequential
+  sources:
+    - name: Eventos firmados
+      eventos_locales:
+        archivo: '{{ archivo_eventos }}'
+        estado: '{{ estado_eventos }}'
+  rules:
+    - name: Diagnosticar solo el servicio de demostracion en DEV
+      condition: event.tipo == "servicio_inactivo" and event.entorno == "dev" and event.servicio == "lab-web.service"
+      action:
+        run_playbook:
+          name: playbooks/diagnosticar.yml
+          extra_vars:
+            evento_id: '{{ event.id }}'
+          retries: 0

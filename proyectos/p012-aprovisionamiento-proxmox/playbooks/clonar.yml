@@ -1,0 +1,104 @@
+---
+- name: P012 | Clonar una plantilla en un VMID nuevo
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    p012_auth: PVEAPIToken={{ lookup('ansible.builtin.env', 'PVE_TOKEN_ID') }}={{ lookup('ansible.builtin.env',
+      'PVE_TOKEN_SECRET') }}
+  module_defaults:
+    ansible.builtin.uri:
+      validate_certs: true
+      follow_redirects: none
+      unredirected_headers:
+        - Authorization
+      headers:
+        Authorization: '{{ p012_auth }}'
+      timeout: 30
+  tasks:
+    - name: Validar alcance y aprobacion
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - not ansible_check_mode
+          - pve_url | default('') is match('^https://[A-Za-z0-9.:-]+(:[0-9]+)?$')
+          - pve_nodo is match('^[a-zA-Z0-9-]+$')
+          - pve_storage is match('^[a-zA-Z0-9_-]+$')
+          - pve_nombre_nuevo is match('^[a-zA-Z][a-zA-Z0-9-]{0,62}$')
+          - pve_vmid_nuevo | int >= 120
+          - pve_vmid_nuevo | int != pve_plantilla | int
+          - pve_vmid_nuevo | int not in [100, 101, 102, 103, 110, 111]
+          - lookup('ansible.builtin.env', 'PVE_TOKEN_ID') | length > 0
+          - lookup('ansible.builtin.env', 'PVE_TOKEN_SECRET') | length > 0
+        fail_msg: Se requiere autorizacion, API HTTPS, credencial y VMID nuevo fuera de los IDs protegidos.
+      no_log: true
+    - name: Leer configuracion de la plantilla origen
+      ansible.builtin.uri:
+        url: '{{ pve_url }}/api2/json/nodes/{{ pve_nodo }}/qemu/{{ pve_plantilla }}/config'
+        method: GET
+      register: p012_origen
+      no_log: true
+    - name: Exigir una plantilla marcada como tal
+      ansible.builtin.assert:
+        that:
+          - p012_origen.json.data.template | default(0) | int == 1
+        fail_msg: Solo se clonan plantillas; se rechaza una VM de aplicacion.
+    - name: Comprobar disponibilidad del VMID en todo el cluster
+      ansible.builtin.uri:
+        url: '{{ pve_url }}/api2/json/cluster/nextid?vmid={{ pve_vmid_nuevo }}'
+        method: GET
+        status_code: 200
+      register: p012_id
+      no_log: true
+    - name: Confirmar que la reserva propuesta coincide
+      ansible.builtin.assert:
+        that: p012_id.json.data | int == pve_vmid_nuevo | int
+    - name: Solicitar clon completo una sola vez
+      ansible.builtin.uri:
+        url: '{{ pve_url }}/api2/json/nodes/{{ pve_nodo }}/qemu/{{ pve_plantilla }}/clone'
+        method: POST
+        body_format: form-urlencoded
+        body:
+          newid: '{{ pve_vmid_nuevo }}'
+          name: '{{ pve_nombre_nuevo }}'
+          full: 1
+          storage: '{{ pve_storage }}'
+          description: P012 - Clon de laboratorio; configurar identidad y red antes del arranque.
+        status_code: 200
+      register: p012_clon
+      changed_when: true
+      no_log: true
+    - name: Esperar finalizacion de la tarea Proxmox
+      ansible.builtin.uri:
+        url: '{{ pve_url }}/api2/json/nodes/{{ pve_nodo }}/tasks/{{ p012_clon.json.data | urlencode }}/status'
+        method: GET
+      register: p012_tarea
+      until: p012_tarea.json.data.status | default('') == 'stopped'
+      retries: 120
+      delay: 5
+      no_log: true
+    - name: Verificar resultado de clonacion
+      ansible.builtin.assert:
+        that: p012_tarea.json.data.exitstatus | default('ERROR') == 'OK'
+        fail_msg: La tarea no termino correctamente; revisar la consola de tareas antes de reintentar.
+    - name: Proteger el clon y mantener arranque automatico deshabilitado
+      ansible.builtin.uri:
+        url: '{{ pve_url }}/api2/json/nodes/{{ pve_nodo }}/qemu/{{ pve_vmid_nuevo }}/config'
+        method: PUT
+        body_format: form-urlencoded
+        body:
+          onboot: 0
+          protection: 1
+      changed_when: true
+      no_log: true
+    - name: Leer estado final
+      ansible.builtin.uri:
+        url: '{{ pve_url }}/api2/json/nodes/{{ pve_nodo }}/qemu/{{ pve_vmid_nuevo }}/status/current'
+      register: p012_estado
+      no_log: true
+    - name: Confirmar que el clon permanece apagado
+      ansible.builtin.assert:
+        that: p012_estado.json.data.status == 'stopped'
+    - name: Presentar resultado sin credenciales
+      ansible.builtin.debug:
+        msg: VM {{ pve_vmid_nuevo }} creada y apagada. Configurar IP, hostname y machine-id antes de usarla.

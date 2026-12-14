@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>test_aap_api.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p017-cicd-aap/tests/test_aap_api.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>test_aap_api.py</h1><pre class="codigo-fuente"><code>&quot;&quot;&quot;Contratos de lanzamiento con transporte simulado; no conecta con AAP.&quot;&quot;&quot;
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+S=importlib.util.spec_from_file_location(&quot;aap_api&quot;,Path(__file__).parents[1]/&quot;herramientas/aap_api.py&quot;)
+M=importlib.util.module_from_spec(S)
+S.loader.exec_module(M)
+REV=&quot;a&quot;*40
+def config():
+    return {&quot;esquema&quot;:1,&quot;plantilla&quot;:7,&quot;inventario&quot;:2,&quot;proyecto&quot;:3,
+      &quot;playbook&quot;:&quot;proyectos/p017-cicd-aap/playbooks/ejemplo-versionado.yml&quot;,
+      &quot;revision&quot;:REV,&quot;ambiente&quot;:&quot;dev&quot;,&quot;limite&quot;:&quot;dev01.lab&quot;,&quot;id_cambio&quot;:&quot;TEST-001&quot;,&quot;parametros&quot;:{}}
+class Simulado:
+    def __init__(self,revision=REV):
+        self.calls=[]
+        self.revision=revision
+    def llamar(self,metodo,ruta,cuerpo=None):
+        self.calls.append((metodo,ruta,cuerpo))
+        if metodo==&quot;POST&quot;:
+            return {&quot;job&quot;:99,&quot;ignored_fields&quot;:{}}
+        if &quot;/projects/&quot; in ruta:
+            return {&quot;scm_type&quot;:&quot;git&quot;,&quot;scm_branch&quot;:self.revision,&quot;scm_revision&quot;:self.revision,&quot;scm_update_on_launch&quot;:False}
+        if &quot;/inventories/&quot; in ruta:
+            return {&quot;count&quot;:1,&quot;results&quot;:[{&quot;name&quot;:&quot;dev01.lab&quot;,&quot;enabled&quot;:True}]}
+        if ruta.endswith(&quot;/launch/&quot;):
+            return {&quot;passwords_needed_to_start&quot;:[],&quot;variables_needed_to_start&quot;:[]}
+        return {&quot;project&quot;:3,&quot;inventory&quot;:2,&quot;playbook&quot;:config()[&quot;playbook&quot;],&quot;ask_limit_on_launch&quot;:True,
+                &quot;ask_variables_on_launch&quot;:True,&quot;job_type&quot;:&quot;run&quot;,&quot;job_slice_count&quot;:1,&quot;allow_simultaneous&quot;:False}
+class TestAAP(unittest.TestCase):
+    def test_rechaza_http(self):
+        with self.assertRaises(ValueError):
+            M.Cliente(&quot;http://example.test&quot;,&quot;token-sintetico&quot;)
+    def test_rechaza_autorizacion_ausente(self):
+        cliente=Simulado()
+        with self.assertRaises(ValueError):
+            M.lanzar(cliente,config())
+        self.assertEqual(cliente.calls,[])
+    def test_revision_incorrecta_no_lanza(self):
+        cliente=Simulado(&quot;b&quot;*40)
+        with self.assertRaises(ValueError):
+            M.inspeccionar(cliente,config())
+        self.assertFalse(any(c[0]==&quot;POST&quot; for c in cliente.calls))
+    def test_limite_no_admite_patrones(self):
+        c=config();c[&quot;limite&quot;]=&quot;all&quot;
+        with self.assertRaises(ValueError):
+            M.validar_config(c)
+    def test_rechaza_vars_ansible(self):
+        c=config();c[&quot;parametros&quot;]={&quot;ansible_connection&quot;:&quot;local&quot;}
+        with self.assertRaises(ValueError):
+            M.validar_config(c)
+    def test_lanzamiento_y_duplicado(self):
+        with tempfile.TemporaryDirectory() as d:
+            cliente=Simulado();registro=str(Path(d)/&quot;registro.sqlite&quot;)
+            self.assertEqual(M.lanzar(cliente,config(),True,registro)[&quot;job&quot;],99)
+            with self.assertRaises(ValueError):
+                M.lanzar(cliente,config(),True,registro)
+            self.assertEqual(sum(c[0]==&quot;POST&quot; for c in cliente.calls),1)
+            body=[c[2] for c in cliente.calls if c[0]==&quot;POST&quot;][0]
+            self.assertEqual(body[&quot;extra_vars&quot;][&quot;revision_esperada&quot;],REV)
+    def test_uuid_no_permite_repeticion_con_otro_cambio(self):
+        with tempfile.TemporaryDirectory() as d:
+            c=config()
+            c[&quot;id_evento&quot;]=&quot;00000000-0000-4000-8000-000000000001&quot;
+            cliente=Simulado()
+            registro=str(Path(d)/&quot;registro.sqlite&quot;)
+            M.lanzar(cliente,c,True,registro)
+            c[&quot;id_cambio&quot;]=&quot;TEST-002&quot;
+            with self.assertRaises(ValueError):
+                M.lanzar(cliente,c,True,registro)
+            self.assertEqual(sum(x[0]==&quot;POST&quot; for x in cliente.calls),1)
+    def test_successful_sin_hosts_no_es_evidencia(self):
+        class Vacio:
+            def llamar(self,*args):
+                return {&quot;count&quot;:0,&quot;results&quot;:[]}
+        with self.assertRaises(ValueError):
+            M.verificar_host(Vacio(),99,&quot;dev01.lab&quot;)
+if __name__==&quot;__main__&quot;:
+    unittest.main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

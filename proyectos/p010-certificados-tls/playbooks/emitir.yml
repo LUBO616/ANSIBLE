@@ -1,0 +1,298 @@
+---
+- name: P010 | Generar clave local y firmar CSR en Vault
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  vars:
+    p010_url: "{{ lookup('ansible.builtin.env', 'VAULT_ADDR') }}"
+    p010_role_id: "{{ lookup('ansible.builtin.env', 'VAULT_ROLE_ID') }}"
+    p010_secret_id: "{{ lookup('ansible.builtin.env', 'VAULT_SECRET_ID') }}"
+    p010_ca: "{{ lookup('ansible.builtin.env', 'VAULT_CACERT') }}"
+    p010_directorio: "/etc/pki/ansible-lab/{{ p010_emision_id }}"
+  pre_tasks:
+    - name: Exigir autorización y alcance unitario
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - not ansible_check_mode
+          - ansible_play_hosts_all | length == 1
+          - p010_url is match('^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$')
+          - p010_emision_id is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
+          - p010_montaje is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+          - p010_rol is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+          - p010_auth_montaje is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+          - p010_nombre_comun is match('^[A-Za-z0-9][A-Za-z0-9.-]{0,251}[.][A-Za-z]{2,63}$')
+          - p010_ttl_horas | type_debug == 'int'
+          - p010_ttl_horas >= 2
+          - p010_ttl_horas <= 24
+        fail_msg: Se requiere aprobación, un único destino, DNS válido y TTL de 2 a 24 horas. No admite --check.
+
+    - name: Verificar presencia de la credencial AppRole y CA
+      ansible.builtin.assert:
+        that:
+          - p010_role_id | length > 0
+          - p010_secret_id | length > 0
+          - p010_ca | length > 0
+      no_log: true
+
+    - name: Consultar OpenSSL instalado en el destino
+      ansible.builtin.command:
+        argv: [openssl, version]
+      changed_when: false
+
+    - name: Inspeccionar identificador de emisión
+      ansible.builtin.stat:
+        path: "{{ p010_directorio }}"
+        follow: false
+      register: p010_existente
+
+    - name: Evitar sobrescribir una emisión previa
+      ansible.builtin.assert:
+        that:
+          - not p010_existente.stat.exists
+        fail_msg: El identificador ya existe. Conservar su evidencia y asignar otro para una nueva emisión.
+
+  tasks:
+    - name: Gestionar una sesión temporal de firma
+      block:
+        - name: Autenticar AppRole desde el ejecutor
+          ansible.builtin.uri:
+            url: "{{ p010_url }}/v1/auth/{{ p010_auth_montaje }}/login"
+            method: POST
+            body_format: json
+            body:
+              role_id: "{{ p010_role_id }}"
+              secret_id: "{{ p010_secret_id }}"
+            validate_certs: true
+            ca_path: "{{ p010_ca }}"
+            follow_redirects: none
+            use_proxy: false
+            use_netrc: false
+            status_code: 200
+            return_content: true
+            timeout: 15
+          delegate_to: localhost
+          become: false
+          register: p010_login
+          no_log: true
+          changed_when: true
+
+        - name: Exigir sesión de duración limitada y sin privilegio root
+          ansible.builtin.assert:
+            that:
+              - "'root' not in p010_login.json.auth.policies | default(p010_login.json.auth.token_policies | default([]))"
+              - p010_login.json.auth.lease_duration | int > 0
+              - p010_login.json.auth.lease_duration | int <= 3600
+          no_log: true
+
+        - name: Consultar condiciones del rol PKI
+          ansible.builtin.uri:
+            url: "{{ p010_url }}/v1/{{ p010_montaje }}/roles/{{ p010_rol }}"
+            method: GET
+            headers:
+              X-Vault-Token: "{{ p010_login.json.auth.client_token }}"
+            validate_certs: true
+            ca_path: "{{ p010_ca }}"
+            follow_redirects: none
+            use_proxy: false
+            use_netrc: false
+            status_code: 200
+            return_content: true
+            timeout: 15
+          delegate_to: localhost
+          become: false
+          register: p010_politica_pki
+          no_log: true
+
+        - name: Exigir rol sin leases y con nombres restringidos
+          ansible.builtin.assert:
+            that:
+              - p010_politica_pki.json.data.generate_lease is boolean
+              - not p010_politica_pki.json.data.generate_lease
+              - not p010_politica_pki.json.data.allow_any_name
+              - p010_politica_pki.json.data.enforce_hostnames
+              - not p010_politica_pki.json.data.allow_wildcard_certificates
+            fail_msg: El rol PKI debe restringir nombres, impedir comodines y usar generate_lease=false.
+          no_log: true
+
+        - name: Crear directorio privado de la emisión
+          ansible.builtin.file:
+            path: "{{ p010_directorio }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+
+        - name: Generar clave RSA local con umask restrictiva
+          ansible.builtin.shell: |
+            umask 077
+            exec openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out {{ (p010_directorio ~ '/clave.key') | quote }}
+          args:
+            executable: /bin/bash
+            creates: "{{ p010_directorio }}/clave.key"
+          changed_when: true
+          no_log: true
+
+        - name: Reafirmar permisos de la clave
+          ansible.builtin.file:
+            path: "{{ p010_directorio }}/clave.key"
+            owner: root
+            group: root
+            mode: '0600'
+
+        - name: Crear CSR con SAN DNS
+          ansible.builtin.command:
+            argv:
+              - openssl
+              - req
+              - -new
+              - -key
+              - "{{ p010_directorio }}/clave.key"
+              - -subj
+              - "/CN={{ p010_nombre_comun }}"
+              - -addext
+              - "subjectAltName=DNS:{{ p010_nombre_comun }}"
+              - -out
+              - "{{ p010_directorio }}/solicitud.csr"
+            creates: "{{ p010_directorio }}/solicitud.csr"
+          changed_when: true
+
+        - name: Leer únicamente la solicitud pública
+          ansible.builtin.slurp:
+            src: "{{ p010_directorio }}/solicitud.csr"
+          register: p010_csr
+
+        - name: Solicitar firma al rol PKI
+          ansible.builtin.uri:
+            url: "{{ p010_url }}/v1/{{ p010_montaje }}/sign/{{ p010_rol }}"
+            method: POST
+            headers:
+              X-Vault-Token: "{{ p010_login.json.auth.client_token }}"
+            body_format: json
+            body:
+              csr: "{{ p010_csr.content | b64decode }}"
+              common_name: "{{ p010_nombre_comun }}"
+              ttl: "{{ p010_ttl_horas }}h"
+              format: pem
+            validate_certs: true
+            ca_path: "{{ p010_ca }}"
+            follow_redirects: none
+            use_proxy: false
+            use_netrc: false
+            status_code: 200
+            return_content: true
+            timeout: 30
+          delegate_to: localhost
+          become: false
+          register: p010_firma
+          no_log: true
+          changed_when: true
+
+        - name: Guardar certificado firmado en preparación
+          ansible.builtin.copy:
+            content: "{{ p010_firma.json.data.certificate }}
+"
+            dest: "{{ p010_directorio }}/certificado.pem"
+            owner: root
+            group: root
+            mode: '0644'
+          no_log: true
+
+        - name: Guardar cadena recibida de la API autenticada
+          ansible.builtin.copy:
+            content: "{{ (p010_firma.json.data.ca_chain | default([p010_firma.json.data.issuing_ca], true)) | join('\n') }}
+"
+            dest: "{{ p010_directorio }}/cadena.pem"
+            owner: root
+            group: root
+            mode: '0644'
+          no_log: true
+
+        - name: Verificar firma contra la cadena del emisor
+          ansible.builtin.command:
+            argv: [openssl, verify, -partial_chain, -CAfile, "{{ p010_directorio }}/cadena.pem", "{{ p010_directorio }}/certificado.pem"]
+          changed_when: false
+
+        - name: Verificar el nombre DNS solicitado
+          ansible.builtin.command:
+            argv: [openssl, x509, -in, "{{ p010_directorio }}/certificado.pem", -noout, -checkhost, "{{ p010_nombre_comun }}"]
+          changed_when: false
+
+        - name: Exigir al menos una hora de vigencia restante
+          ansible.builtin.command:
+            argv: [openssl, x509, -in, "{{ p010_directorio }}/certificado.pem", -noout, -checkend, '3600']
+          changed_when: false
+
+        - name: Obtener clave pública del certificado
+          ansible.builtin.command:
+            argv: [openssl, x509, -in, "{{ p010_directorio }}/certificado.pem", -noout, -pubkey]
+          register: p010_publica_cert
+          changed_when: false
+
+        - name: Obtener parte pública de la clave local
+          ansible.builtin.command:
+            argv: [openssl, pkey, -in, "{{ p010_directorio }}/clave.key", -pubout]
+          register: p010_publica_key
+          changed_when: false
+          no_log: true
+
+        - name: Confirmar correspondencia de certificado y clave
+          ansible.builtin.assert:
+            that:
+              - p010_publica_cert.stdout == p010_publica_key.stdout
+          no_log: true
+
+        - name: Obtener huella y vigencia para trazabilidad
+          ansible.builtin.command:
+            argv: [openssl, x509, -in, "{{ p010_directorio }}/certificado.pem", -noout, -fingerprint, -sha256, -serial, -dates]
+          register: p010_huella
+          changed_when: false
+
+        - name: Registrar emisión sin clave ni token
+          ansible.builtin.copy:
+            dest: "{{ p010_directorio }}/manifiesto.json"
+            content: >-
+              {{ {'esquema': 1, 'emision': p010_emision_id, 'activo': inventory_hostname,
+                  'nombre_comun': p010_nombre_comun,
+                  'serial': p010_firma.json.data.serial_number,
+                  'verificacion': p010_huella.stdout_lines,
+                  'instalado_en_servicio': false} | to_nice_json }}
+            owner: root
+            group: root
+            mode: '0600'
+
+        - name: Publicar emisión lista para una integración separada
+          ansible.builtin.set_stats:
+            data:
+              p010_emision: "{{ p010_emision_id }}"
+              p010_certificado_verificado: true
+              p010_instalado_en_servicio: false
+            aggregate: false
+      always:
+        - name: Revocar la sesión temporal de firma
+          ansible.builtin.uri:
+            url: "{{ p010_url }}/v1/auth/token/revoke-self"
+            method: POST
+            headers:
+              X-Vault-Token: "{{ p010_login.json.auth.client_token }}"
+            validate_certs: true
+            ca_path: "{{ p010_ca }}"
+            follow_redirects: none
+            use_proxy: false
+            use_netrc: false
+            status_code: 204
+            timeout: 15
+          delegate_to: localhost
+          become: false
+          when:
+            - p010_login is defined
+            - p010_login.json is defined
+            - p010_login.json.auth is defined
+            - p010_login.json.auth.client_token is defined
+          no_log: true
+          changed_when: true

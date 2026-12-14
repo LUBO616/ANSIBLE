@@ -1,0 +1,5 @@
+# Entorno de validación reproducible; no instala paquetes en hosts gestionados.
+ansible-core==2.16.19
+ansible-lint==24.12.2
+yamllint==1.35.1
+PyYAML==6.0.2

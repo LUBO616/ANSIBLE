@@ -1,0 +1,127 @@
+---
+- name: P002 | Mantener identificación administrada del sistema
+  hosts: laboratorio
+  gather_facts: true
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    autorizar_cambios: false
+    p002_estado: present
+  pre_tasks:
+    - name: Validar autorización y alcance
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - p002_estado in ['present', 'absent']
+          - ansible_facts.os_family == 'RedHat'
+          - p002_ambiente is defined
+          - p002_ambiente in ['dev', 'qa', 'laboratorio']
+          - p002_identificador_activo is defined
+          - p002_identificador_activo is match('^[A-Za-z0-9_.-]{1,80}$')
+          - p002_responsable is defined
+          - p002_responsable | length > 0
+          - p002_responsable | length <= 100
+        fail_msg: Se requiere autorización booleana, un activo de laboratorio y las variables de identificación.
+
+    - name: Inspeccionar las rutas reservadas por el proyecto
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - /etc/motd.d/90-ansible-lab
+        - /etc/ansible/facts.d/ansible_lab.fact
+      register: p002_archivos
+
+    - name: Rechazar enlaces y archivos especiales
+      ansible.builtin.assert:
+        that:
+          - not item.stat.exists or item.stat.isreg | default(false)
+          - not item.stat.islnk | default(false)
+      loop: "{{ p002_archivos.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Leer marcas de propiedad de archivos existentes
+      ansible.builtin.slurp:
+        src: "{{ item.item }}"
+      loop: "{{ p002_archivos.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stat.exists
+      register: p002_contenidos
+      no_log: true
+
+    - name: Exigir propiedad del proyecto antes de reemplazar o retirar
+      ansible.builtin.assert:
+        that:
+          - "'ANSIBLE/P002' in (item.content | b64decode)"
+        fail_msg: Existe contenido ajeno en una ruta reservada. Respaldarlo y resolver la propiedad antes de continuar.
+      loop: "{{ p002_contenidos.results }}"
+      when: not item.skipped | default(false)
+      no_log: true
+  tasks:
+    - name: Crear directorios de configuración aditiva
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - /etc/motd.d
+        - /etc/ansible/facts.d
+      when: p002_estado == 'present'
+
+    - name: Publicar aviso de acceso del laboratorio
+      ansible.builtin.copy:
+        dest: /etc/motd.d/90-ansible-lab
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          ANSIBLE/P002 · Activo administrado
+          Acceso exclusivo para actividades autorizadas de laboratorio.
+          Activo: {{ p002_identificador_activo }}
+          Ambiente: {{ p002_ambiente }}
+          Responsable: {{ p002_responsable }}
+      when: p002_estado == 'present'
+
+    - name: Publicar hechos locales en formato JSON no ejecutable
+      ansible.builtin.copy:
+        dest: /etc/ansible/facts.d/ansible_lab.fact
+        owner: root
+        group: root
+        mode: '0644'
+        content: >-
+          {{ {'esquema': 1, 'gestion': 'ANSIBLE/P002', 'activo': p002_identificador_activo,
+              'ambiente': p002_ambiente, 'responsable': p002_responsable}
+             | to_nice_json }}
+      when: p002_estado == 'present'
+
+    - name: Retirar únicamente los archivos administrados por P002
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/motd.d/90-ansible-lab
+        - /etc/ansible/facts.d/ansible_lab.fact
+      when: p002_estado == 'absent'
+
+    - name: Recargar los hechos locales
+      ansible.builtin.setup:
+        gather_subset:
+          - '!all'
+          - '!min'
+          - local
+      when: not ansible_check_mode
+
+    - name: Verificar identificación publicada
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.ansible_local.ansible_lab.activo == p002_identificador_activo
+          - ansible_facts.ansible_local.ansible_lab.ambiente == p002_ambiente
+      when:
+        - p002_estado == 'present'
+        - not ansible_check_mode

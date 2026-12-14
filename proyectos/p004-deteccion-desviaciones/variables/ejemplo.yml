@@ -1,0 +1,10 @@
+---
+p004_rutas:
+  - /etc/ssh/sshd_config
+  - /etc/hosts
+  - /etc/dnf/dnf.conf
+p004_directorio_base: "{{ playbook_dir }}/../salidas/linea-base"
+p004_directorio_informes: "{{ playbook_dir }}/../salidas/informes"
+autorizar_linea_base: false
+p004_permitir_reemplazo_base: false
+p004_fallar_con_desviaciones: true

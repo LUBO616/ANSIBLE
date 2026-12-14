@@ -1,0 +1,33 @@
+---
+- name: P015 | Verificar endpoint HTTPS de estado
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Exigir una URL de estado declarada
+      ansible.builtin.assert:
+        that:
+          - api_estado_url | default('') is match('^https://[A-Za-z0-9.:-]+/[A-Za-z0-9_./-]+$')
+          - codigo_esperado | default(200) | int in [200, 204]
+        fail_msg: Configurar un endpoint HTTPS de solo lectura y un codigo esperado valido.
+    - name: Consultar API sin seguir redirecciones
+      ansible.builtin.uri:
+        url: '{{ api_estado_url }}'
+        method: GET
+        headers: >-
+          {{ {'Authorization': 'Bearer ' + lookup('ansible.builtin.env', 'RED_API_TOKEN')} if lookup('ansible.builtin.env',
+          'RED_API_TOKEN') | length > 0 else {} }}
+        validate_certs: true
+        follow_redirects: none
+        unredirected_headers:
+          - Authorization
+        status_code: '{{ codigo_esperado | default(200) | int }}'
+        timeout: 15
+        return_content: false
+      register: p015_estado
+      no_log: true
+    - name: Publicar comprobacion sin cuerpo ni token
+      ansible.builtin.debug:
+        msg:
+          codigo: '{{ p015_estado.status }}'
+          segundos: '{{ p015_estado.elapsed }}'

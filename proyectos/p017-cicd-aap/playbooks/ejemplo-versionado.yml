@@ -1,0 +1,27 @@
+---
+- name: P017 | Validar contrato de ejecucion versionada
+  hosts: laboratorio
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Exigir identidad y revision real del trabajo AAP
+      ansible.builtin.assert:
+        that:
+          - awx_job_id is defined
+          - revision_esperada | default('') is match('^[a-f0-9]{40}$')
+          - awx_project_revision | default('') == revision_esperada
+          - ambiente | default('') in ['dev', 'qa']
+          - id_cambio | default('') | length > 0
+          - autorizar_cambios | default(false) is sameas true
+        fail_msg: El trabajo no satisface el contrato de revision y autorizacion.
+    - name: Comprobar conectividad sin cambios
+      ansible.builtin.ping: null
+    - name: Registrar identidad de ejecucion
+      ansible.builtin.set_stats:
+        data:
+          p017_verificado:
+            job_id: '{{ awx_job_id }}'
+            revision: '{{ awx_project_revision }}'
+            cambio: '{{ id_cambio }}'
+            ambiente: '{{ ambiente }}'
+        per_host: false

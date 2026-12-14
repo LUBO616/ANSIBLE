@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>aap_api.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p017-cicd-aap/herramientas/aap_api.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>aap_api.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Cliente AAP 2.7: inspeccion y lanzamiento versionado con registro local.&quot;&quot;&quot;
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import ssl
+import time
+import uuid
+from urllib import error, parse, request
+
+API = &quot;/api/controller/v2&quot;
+HOSTS = {&quot;dev&quot;: &quot;dev01.lab&quot;, &quot;qa&quot;: &quot;qa01.lab&quot;}
+PLAYBOOKS = {
+    &quot;proyectos/p017-cicd-aap/playbooks/ejemplo-versionado.yml&quot;,
+    &quot;proyectos/p003-parcheo-seguridad/playbooks/01-precheck.yml&quot;,
+    &quot;proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml&quot;,
+    &quot;proyectos/p003-parcheo-seguridad/playbooks/03-reinicio-controlado.yml&quot;,
+    &quot;proyectos/p003-parcheo-seguridad/playbooks/04-postcheck.yml&quot;,
+}
+PARAMETROS = {
+    &quot;p003_lote_sha256&quot;, &quot;p003_lote_id&quot;, &quot;p003_lote_archivo&quot;,
+    &quot;aprobacion_dev&quot;, &quot;p003_snapshot_previo&quot;, &quot;autorizar_reinicio&quot;, &quot;p003_exigir_kernel_actual&quot;,
+}
+class SinRedirecciones(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+class Cliente:
+    def __init__(self, url, token, ca=None):
+        u = parse.urlsplit(url)
+        if u.scheme != &quot;https&quot; or not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in (&quot;&quot;, &quot;/&quot;):
+            raise ValueError(&quot;AAP_URL debe ser un origen HTTPS sin credenciales ni rutas.&quot;)
+        if not token or any(ord(c) &lt; 33 for c in token):
+            raise ValueError(&quot;AAP_TOKEN no esta disponible o es invalido.&quot;)
+        self.url, self.token = url.rstrip(&quot;/&quot;), token
+        contexto = ssl.create_default_context(cafile=ca or None)
+        self.opener = request.build_opener(SinRedirecciones(), request.HTTPSHandler(context=contexto))
+    def llamar(self, metodo, ruta, cuerpo=None):
+        if not ruta.startswith(API + &quot;/&quot;) or &quot;..&quot; in ruta or metodo not in (&quot;GET&quot;, &quot;POST&quot;):
+            raise ValueError(&quot;Operacion API fuera de alcance.&quot;)
+        datos = None if cuerpo is None else json.dumps(cuerpo).encode()
+        req = request.Request(self.url + ruta, data=datos, method=metodo,
+            headers={&quot;Authorization&quot;:&quot;Bearer &quot; + self.token, &quot;Accept&quot;:&quot;application/json&quot;, &quot;Content-Type&quot;:&quot;application/json&quot;})
+        try:
+            with self.opener.open(req, timeout=30) as respuesta:
+                datos = respuesta.read(4 * 1024**2 + 1)
+            if len(datos) &gt; 4 * 1024**2:
+                raise ValueError(&quot;Respuesta API demasiado grande.&quot;)
+            return json.loads(datos)
+        except error.HTTPError as exc:
+            raise RuntimeError(f&quot;API HTTP {exc.code}; revisar permisos, version y ruta. No se reintenta el POST.&quot;) from None
+        except (error.URLError, TimeoutError) as exc:
+            raise RuntimeError(&quot;Fallo de transporte TLS/API. Si hubo POST, su resultado puede ser indeterminado; revisar AAP antes de reintentar.&quot;) from None
+
+def validar_config(cfg):
+    requeridas = {&quot;esquema&quot;, &quot;plantilla&quot;, &quot;inventario&quot;, &quot;proyecto&quot;, &quot;playbook&quot;, &quot;revision&quot;, &quot;ambiente&quot;, &quot;limite&quot;, &quot;id_cambio&quot;, &quot;parametros&quot;}
+    if not isinstance(cfg, dict) or not requeridas &lt;= set(cfg) or set(cfg) - requeridas - {&quot;id_evento&quot;} or cfg[&quot;esquema&quot;] != 1:
+        raise ValueError(&quot;Configuracion incompatible.&quot;)
+    if &quot;id_evento&quot; in cfg:
+        if not isinstance(cfg[&quot;id_evento&quot;], str) or str(uuid.UUID(cfg[&quot;id_evento&quot;])) != cfg[&quot;id_evento&quot;]:
+            raise ValueError(&quot;id_evento debe ser un UUID canonico.&quot;)
+    if any(type(cfg[k]) is not int or cfg[k] &lt; 1 for k in (&quot;plantilla&quot;, &quot;inventario&quot;, &quot;proyecto&quot;)):
+        raise ValueError(&quot;Los identificadores AAP deben ser enteros positivos.&quot;)
+    if not isinstance(cfg[&quot;revision&quot;], str) or not re.fullmatch(&quot;[a-f0-9]{40}&quot;, cfg[&quot;revision&quot;]):
+        raise ValueError(&quot;La revision debe ser el SHA completo del commit aprobado.&quot;)
+    if cfg[&quot;playbook&quot;] not in PLAYBOOKS:
+        raise ValueError(&quot;Playbook fuera de la lista permitida.&quot;)
+    if cfg[&quot;ambiente&quot;] not in HOSTS or cfg[&quot;limite&quot;] != HOSTS[cfg[&quot;ambiente&quot;]]:
+        raise ValueError(&quot;Ambiente y host no corresponden; no se aceptan patrones de hosts.&quot;)
+    if not re.fullmatch(&quot;[A-Za-z0-9][A-Za-z0-9._-]{2,79}&quot;, cfg[&quot;id_cambio&quot;]):
+        raise ValueError(&quot;Identificador de cambio invalido.&quot;)
+    parametros = cfg[&quot;parametros&quot;]
+    if not isinstance(parametros, dict) or not set(parametros) &lt;= PARAMETROS:
+        raise ValueError(&quot;Parametros fuera del contrato permitido.&quot;)
+    for booleano in (&quot;autorizar_reinicio&quot;, &quot;p003_exigir_kernel_actual&quot;):
+        if booleano in parametros and type(parametros[booleano]) is not bool:
+            raise ValueError(booleano + &quot; debe ser booleano.&quot;)
+    mutador = cfg[&quot;playbook&quot;].endswith((&quot;02-parcheo-seguridad.yml&quot;, &quot;03-reinicio-controlado.yml&quot;))
+    requiere_lote = mutador or cfg[&quot;playbook&quot;].endswith(&quot;/04-postcheck.yml&quot;)
+    if requiere_lote:
+        if not re.fullmatch(&quot;[a-f0-9]{64}&quot;, str(parametros.get(&quot;p003_lote_sha256&quot;, &quot;&quot;))):
+            raise ValueError(&quot;El cambio necesita el SHA256 del lote aprobado.&quot;)
+        if not re.fullmatch(&quot;P003-[A-Za-z0-9][A-Za-z0-9._-]{0,79}&quot;, str(parametros.get(&quot;p003_lote_id&quot;, &quot;&quot;))):
+            raise ValueError(&quot;Identificador de lote invalido.&quot;)
+        esperado = &quot;/var/lib/p003/artefactos/&quot; + parametros[&quot;p003_lote_id&quot;] + &quot;.tar.gz&quot;
+        if parametros.get(&quot;p003_lote_archivo&quot;) != esperado:
+            raise ValueError(&quot;La ruta del lote no corresponde a su identificador.&quot;)
+    if mutador:
+        if not re.fullmatch(&quot;[0-9]+:[A-Za-z0-9._-]+&quot;, str(parametros.get(&quot;p003_snapshot_previo&quot;, &quot;&quot;))):
+            raise ValueError(&quot;Se requiere referencia al snapshot previo.&quot;)
+        if cfg[&quot;ambiente&quot;] == &quot;qa&quot; and not str(parametros.get(&quot;aprobacion_dev&quot;, &quot;&quot;)).strip():
+            raise ValueError(&quot;QA requiere aprobacion de DEV para el mismo lote.&quot;)
+    return cfg
+
+def payload(cfg):
+    parametros = dict(cfg[&quot;parametros&quot;])
+    parametros.update({&quot;revision_esperada&quot;: cfg[&quot;revision&quot;], &quot;ambiente&quot;: cfg[&quot;ambiente&quot;],
+                       &quot;id_cambio&quot;: cfg[&quot;id_cambio&quot;], &quot;autorizar_cambios&quot;: True})
+    if &quot;id_evento&quot; in cfg:
+        parametros[&quot;id_evento&quot;] = cfg[&quot;id_evento&quot;]
+    return {&quot;limit&quot;: cfg[&quot;limite&quot;], &quot;extra_vars&quot;: parametros}
+
+def inspeccionar(cliente, cfg):
+    validar_config(cfg)
+    jt = cliente.llamar(&quot;GET&quot;, f&quot;{API}/job_templates/{cfg[&#x27;plantilla&#x27;]}/&quot;)
+    proyecto = cliente.llamar(&quot;GET&quot;, f&quot;{API}/projects/{cfg[&#x27;proyecto&#x27;]}/&quot;)
+    arranque = cliente.llamar(&quot;GET&quot;, f&quot;{API}/job_templates/{cfg[&#x27;plantilla&#x27;]}/launch/&quot;)
+    hosts = cliente.llamar(&quot;GET&quot;, f&quot;{API}/inventories/{cfg[&#x27;inventario&#x27;]}/hosts/?page_size=2&quot;)
+    if (jt.get(&quot;project&quot;), jt.get(&quot;inventory&quot;), jt.get(&quot;playbook&quot;)) != (cfg[&quot;proyecto&quot;], cfg[&quot;inventario&quot;], cfg[&quot;playbook&quot;]):
+        raise ValueError(&quot;La plantilla no corresponde al proyecto, inventario y playbook autorizados.&quot;)
+    if not jt.get(&quot;ask_limit_on_launch&quot;) or not jt.get(&quot;ask_variables_on_launch&quot;):
+        raise ValueError(&quot;Habilitar Prompt on launch para Limit y Variables.&quot;)
+    if jt.get(&quot;job_type&quot;) != &quot;run&quot; or jt.get(&quot;allow_simultaneous&quot;) or jt.get(&quot;job_slice_count&quot;, 1) != 1:
+        raise ValueError(&quot;Se exige ejecucion run, sin simultaneidad ni particiones.&quot;)
+    if jt.get(&quot;scm_branch&quot;, &quot;&quot;) not in (&quot;&quot;, cfg[&quot;revision&quot;]):
+        raise ValueError(&quot;La plantilla sobrescribe el commit autorizado.&quot;)
+    if (proyecto.get(&quot;scm_type&quot;), proyecto.get(&quot;scm_branch&quot;), proyecto.get(&quot;scm_revision&quot;)) != (&quot;git&quot;, cfg[&quot;revision&quot;], cfg[&quot;revision&quot;]):
+        raise ValueError(&quot;El proyecto debe estar fijado y sincronizado al SHA aprobado.&quot;)
+    if proyecto.get(&quot;scm_update_on_launch&quot;):
+        raise ValueError(&quot;Deshabilitar Update revision on launch en este proyecto fijado.&quot;)
+    if hosts.get(&quot;count&quot;) != 1 or len(hosts.get(&quot;results&quot;, [])) != 1:
+        raise ValueError(&quot;Se requiere un inventario de un unico host por ambiente.&quot;)
+    host = hosts[&quot;results&quot;][0]
+    if host.get(&quot;name&quot;) != cfg[&quot;limite&quot;] or host.get(&quot;enabled&quot;) is not True:
+        raise ValueError(&quot;El host no corresponde al limite o esta deshabilitado.&quot;)
+    if arranque.get(&quot;passwords_needed_to_start&quot;) or arranque.get(&quot;credential_needed_to_start&quot;) or arranque.get(&quot;inventory_needed_to_start&quot;):
+        raise ValueError(&quot;La plantilla tiene credenciales o entradas pendientes.&quot;)
+    if set(arranque.get(&quot;variables_needed_to_start&quot;, [])) - set(payload(cfg)[&quot;extra_vars&quot;]):
+        raise ValueError(&quot;Faltan variables requeridas por la plantilla.&quot;)
+    return {&quot;plantilla&quot;: cfg[&quot;plantilla&quot;], &quot;inventario&quot;: cfg[&quot;inventario&quot;], &quot;revision&quot;: cfg[&quot;revision&quot;],
+            &quot;limite&quot;: cfg[&quot;limite&quot;], &quot;precheck&quot;: &quot;correcto&quot;}
+
+def verificar_host(cliente, job, host_esperado):
+    resumen = cliente.llamar(&quot;GET&quot;, f&quot;{API}/jobs/{job}/job_host_summaries/?page_size=2&quot;)
+    if resumen.get(&quot;count&quot;) != 1 or len(resumen.get(&quot;results&quot;, [])) != 1:
+        raise ValueError(&quot;El trabajo no tiene un resumen de ejecucion para un unico host.&quot;)
+    host = resumen[&quot;results&quot;][0]
+    nombre = host.get(&quot;host_name&quot;) or host.get(&quot;summary_fields&quot;, {}).get(&quot;host&quot;, {}).get(&quot;name&quot;)
+    if nombre != host_esperado or host.get(&quot;failed&quot;) is not False:
+        raise ValueError(&quot;El resumen no corresponde al host esperado o contiene un fallo.&quot;)
+    if any(type(host.get(k)) is not int or host[k] &lt;= 0 for k in (&quot;ok&quot;, &quot;processed&quot;)):
+        raise ValueError(&quot;El trabajo no acredita tareas ejecutadas sobre el host.&quot;)
+    if any(host.get(k, -1) != 0 for k in (&quot;dark&quot;, &quot;failures&quot;, &quot;ignored&quot;, &quot;rescued&quot;)):
+        raise ValueError(&quot;El resumen contiene errores, inalcanzables o tareas recuperadas/ignoradas.&quot;)
+    return {&quot;host&quot;: nombre, &quot;ok&quot;: host[&quot;ok&quot;], &quot;processed&quot;: host[&quot;processed&quot;]}
+
+def registrar(ruta, cfg):
+    p = Path(ruta)
+    if not p.is_absolute() or p.resolve() != p or not p.parent.is_dir() or p.parent.stat().st_mode &amp; 0o077:
+        raise ValueError(&quot;El registro requiere un directorio privado existente (0700).&quot;)
+    if not p.exists():
+        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+    if p.stat().st_mode &amp; 0o077:
+        raise ValueError(&quot;El registro debe tener permisos 0600.&quot;)
+    db = sqlite3.connect(p)
+    db.execute(&quot;CREATE TABLE IF NOT EXISTS solicitudes (clave TEXT PRIMARY KEY, estado TEXT NOT NULL, job INTEGER)&quot;)
+    clave = (&quot;evento:&quot; + cfg[&quot;id_evento&quot;]) if &quot;id_evento&quot; in cfg else hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+    try:
+        with db:
+            db.execute(&quot;INSERT INTO solicitudes VALUES (?, &#x27;reservado&#x27;, NULL)&quot;, (clave,))
+    except sqlite3.IntegrityError:
+        db.close()
+        raise ValueError(&quot;Solicitud ya registrada. Revisar AAP y el registro antes de autorizar otro intento.&quot;) from None
+    return db, clave
+
+def lanzar(cliente, cfg, autorizar=False, registro=None, espera=0):
+    if autorizar is not True:
+        raise ValueError(&quot;Lanzar requiere --autorizar-cambios.&quot;)
+    if not registro:
+        raise ValueError(&quot;Lanzar requiere un registro persistente privado.&quot;)
+    inspeccionar(cliente, cfg)
+    db, clave = registrar(registro, cfg)
+    try:
+        resultado = cliente.llamar(&quot;POST&quot;, f&quot;{API}/job_templates/{cfg[&#x27;plantilla&#x27;]}/launch/&quot;, payload(cfg))
+        job = resultado.get(&quot;job&quot;, resultado.get(&quot;id&quot;))
+        if type(job) is not int or job &lt; 1:
+            raise RuntimeError(&quot;Respuesta de lanzamiento indeterminada; revisar AAP.&quot;)
+        with db:
+            db.execute(&quot;UPDATE solicitudes SET estado=&#x27;lanzado&#x27;, job=? WHERE clave=?&quot;, (job, clave))
+        if resultado.get(&quot;ignored_fields&quot;):
+            raise RuntimeError(f&quot;Trabajo {job}: AAP ignoro parametros. Revisar inmediatamente; no relanzar.&quot;)
+        if espera &lt;= 0:
+            return {&quot;job&quot;: job, &quot;estado&quot;: &quot;lanzado&quot;, &quot;id_cambio&quot;: cfg[&quot;id_cambio&quot;]}
+        fin = time.monotonic() + espera
+        while time.monotonic() &lt; fin:
+            estado = cliente.llamar(&quot;GET&quot;, f&quot;{API}/jobs/{job}/&quot;)
+            revision = estado.get(&quot;scm_revision&quot;)
+            if revision and revision != cfg[&quot;revision&quot;]:
+                raise RuntimeError(f&quot;Trabajo {job}: revision distinta de la autorizada.&quot;)
+            if estado.get(&quot;status&quot;) == &quot;successful&quot;:
+                if revision != cfg[&quot;revision&quot;] or estado.get(&quot;inventory&quot;) != cfg[&quot;inventario&quot;]:
+                    raise RuntimeError(f&quot;Trabajo {job}: evidencia de revision/inventario inconsistente.&quot;)
+                verificar_host(cliente, job, cfg[&quot;limite&quot;])
+                with db:
+                    db.execute(&quot;UPDATE solicitudes SET estado=&#x27;successful&#x27; WHERE clave=?&quot;, (clave,))
+                return {&quot;job&quot;: job, &quot;estado&quot;: &quot;successful&quot;, &quot;revision&quot;: revision,
+                        &quot;id_cambio&quot;: cfg[&quot;id_cambio&quot;], &quot;inicio&quot;: estado.get(&quot;started&quot;), &quot;fin&quot;: estado.get(&quot;finished&quot;)}
+            if estado.get(&quot;status&quot;) in {&quot;failed&quot;, &quot;error&quot;, &quot;canceled&quot;}:
+                raise RuntimeError(f&quot;Trabajo {job} termino en estado {estado[&#x27;status&#x27;]}.&quot;)
+            time.sleep(3)
+        raise RuntimeError(f&quot;Trabajo {job}: espera agotada; consultar su estado, no relanzar.&quot;)
+    finally:
+        db.close()
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(&quot;--config&quot;, type=Path, required=True)
+    p.add_argument(&quot;--validar-config&quot;, action=&quot;store_true&quot;, help=&quot;Validacion local sin red&quot;)
+    p.add_argument(&quot;--lanzar&quot;, action=&quot;store_true&quot;)
+    p.add_argument(&quot;--autorizar-cambios&quot;, action=&quot;store_true&quot;)
+    p.add_argument(&quot;--registro&quot;)
+    p.add_argument(&quot;--esperar&quot;, type=int, default=0)
+    a = p.parse_args()
+    cfg = validar_config(json.loads(a.config.read_text()))
+    if not 0 &lt;= a.esperar &lt;= 7200:
+        raise ValueError(&quot;La espera debe estar entre cero y 7200 segundos.&quot;)
+    if a.validar_config:
+        if a.lanzar:
+            raise ValueError(&quot;La validacion local no permite lanzamiento.&quot;)
+        resultado = {&quot;configuracion_valida&quot;: True, &quot;revision&quot;: cfg[&quot;revision&quot;], &quot;limite&quot;: cfg[&quot;limite&quot;]}
+    else:
+        cliente = Cliente(os.environ.get(&quot;AAP_URL&quot;,&quot;&quot;), os.environ.get(&quot;AAP_TOKEN&quot;,&quot;&quot;), os.environ.get(&quot;AAP_CA_BUNDLE&quot;))
+        resultado = lanzar(cliente, cfg, a.autorizar_cambios, a.registro, a.esperar) if a.lanzar else inspeccionar(cliente, cfg)
+    print(json.dumps(resultado, ensure_ascii=False))
+if __name__ == &quot;__main__&quot;:
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise SystemExit(&quot;ERROR: &quot; + str(exc))
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

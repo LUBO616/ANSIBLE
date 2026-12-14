@@ -1,0 +1,5 @@
+---
+autorizar_cambios: false
+prometheus_url: https://192.0.2.103:9090
+grafana_url: https://192.0.2.103:3000
+grafana_namespace: default

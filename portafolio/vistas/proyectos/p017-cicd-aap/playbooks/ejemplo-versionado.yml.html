@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ejemplo-versionado.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p017-cicd-aap/playbooks/ejemplo-versionado.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>ejemplo-versionado.yml</h1><pre class="codigo-fuente"><code>---
+- name: P017 | Validar contrato de ejecucion versionada
+  hosts: laboratorio
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Exigir identidad y revision real del trabajo AAP
+      ansible.builtin.assert:
+        that:
+          - awx_job_id is defined
+          - revision_esperada | default(&#x27;&#x27;) is match(&#x27;^[a-f0-9]{40}$&#x27;)
+          - awx_project_revision | default(&#x27;&#x27;) == revision_esperada
+          - ambiente | default(&#x27;&#x27;) in [&#x27;dev&#x27;, &#x27;qa&#x27;]
+          - id_cambio | default(&#x27;&#x27;) | length &gt; 0
+          - autorizar_cambios | default(false) is sameas true
+        fail_msg: El trabajo no satisface el contrato de revision y autorizacion.
+    - name: Comprobar conectividad sin cambios
+      ansible.builtin.ping: null
+    - name: Registrar identidad de ejecucion
+      ansible.builtin.set_stats:
+        data:
+          p017_verificado:
+            job_id: &#x27;{{ awx_job_id }}&#x27;
+            revision: &#x27;{{ awx_project_revision }}&#x27;
+            cambio: &#x27;{{ id_cambio }}&#x27;
+            ambiente: &#x27;{{ ambiente }}&#x27;
+        per_host: false
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

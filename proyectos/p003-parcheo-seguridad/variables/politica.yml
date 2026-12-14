@@ -1,0 +1,12 @@
+---
+p003_espacio_raiz_min_gib: 5
+p003_espacio_boot_min_mib: 350
+p003_servicios_criticos:
+  - sshd.service
+p003_directorio: /var/lib/p003
+p003_lote_archivo: "/var/lib/p003/artefactos/{{ p003_lote_id }}.tar.gz"
+p003_exigir_kernel_actual: false
+autorizar_cambios: false
+autorizar_reinicio: false
+autorizar_preparacion: false
+autorizar_descarga: false

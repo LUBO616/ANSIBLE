@@ -1,0 +1,18 @@
+{
+  "allowed_domains": ["lab.example.invalid"],
+  "allow_subdomains": true,
+  "allow_bare_domains": false,
+  "allow_any_name": false,
+  "allow_localhost": false,
+  "allow_ip_sans": false,
+  "allow_wildcard_certificates": false,
+  "enforce_hostnames": true,
+  "server_flag": true,
+  "client_flag": false,
+  "key_type": "rsa",
+  "key_bits": 3072,
+  "ttl": "12h",
+  "max_ttl": "24h",
+  "generate_lease": false,
+  "no_store": false
+}

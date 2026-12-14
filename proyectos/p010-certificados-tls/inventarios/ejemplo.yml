@@ -1,0 +1,11 @@
+---
+all:
+  children:
+    laboratorio:
+      hosts:
+        web_dev:
+          ansible_host: 192.0.2.21
+          p010_nombre_comun: web-dev.lab.example.invalid
+      vars:
+        ansible_user: admin
+        ansible_python_interpreter: /usr/bin/python3

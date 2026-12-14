@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Runbook de ejecución · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/docs/operacion.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="runbook-de-ejecucion">Runbook de ejecución</h1>
+<h2 id="condiciones-de-entrada">Condiciones de entrada</h2>
+<p>Los objetivos son DEV y QA de laboratorio, con SSH y sudo comprobados, SELinux activo, reloj sincronizado y una línea base de paquetes equivalente. Debe existir un snapshot frío de cada VM, consultado en Proxmox antes de la ventana. La referencia escrita en una variable no demuestra por sí sola que el snapshot exista.</p>
+<p>El adaptador requiere <code>/usr/bin/python3</code> 3.11+ y la API <code>python3-dnf</code> de DNF4. En EL10 se utiliza Python 3.12. Si falta una dependencia, se prepara una nueva línea base y se vuelve a tomar el snapshot; el precheck no la instala de forma implícita. El usuario de conexión puede ser <code>admin</code>; la credencial de sudo permanece fuera de Git.</p>
+<p>Todos los comandos Ansible de este documento se ejecutan desde la raíz del repositorio. El inventario y las variables operativas se mantienen en archivos <code>*.local.yml</code> excluidos de Git.</p>
+<h2 id="1-evaluar-dev-y-qa">1. Evaluar DEV y QA</h2>
+<pre><code class="language-bash">ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/01-precheck.yml --limit p003_dev -e '{&quot;ambiente&quot;:&quot;dev&quot;}' --ask-become-pass
+ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/01-precheck.yml --limit p003_qa -e '{&quot;ambiente&quot;:&quot;qa&quot;}' --ask-become-pass
+</code></pre>
+<p>La huella de listado RPM del precheck debe coincidir entre ambos. Esa huella se calcula sobre líneas de texto; el manifiesto posterior usa JSON canónico y por tanto tiene un digest distinto. No se comparan directamente ambos tipos de digest.</p>
+<p>Resolver cualquier unidad fallida, error de RPMDB o falta de espacio antes de continuar. Los umbrales predeterminados son 5 GiB libres en <code>/</code> y 350 MiB en un <code>/boot</code> separado; son mínimos iniciales y pueden aumentarse según el tamaño del lote. La herramienta verifica además espacio para extraer los RPMs, y RPM realiza su comprobación de espacio de transacción.</p>
+<h2 id="2-preparar-un-lote-nuevo-en-dev">2. Preparar un lote nuevo en DEV</h2>
+<p>Confirmar los IDs de repositorios habilitados con <code>dnf repolist</code>. En Rocky suelen existir <code>baseos</code> y <code>appstream</code>; RHEL usa sus propios IDs de suscripción. El ejemplo siguiente corresponde a una configuración Rocky y debe coincidir con los IDs realmente presentes.</p>
+<pre><code class="language-bash">ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/00-preparar-lote.yml --limit p003_dev -e '{&quot;ambiente&quot;:&quot;dev&quot;,&quot;autorizar_preparacion&quot;:true,&quot;p003_lote_id&quot;:&quot;P003-L001&quot;,&quot;p003_repos&quot;:[&quot;baseos&quot;,&quot;appstream&quot;]}' --ask-become-pass
+</code></pre>
+<p>La salida incluye <code>sha256</code>, cantidad de paquetes a instalar/retirar y ruta del bundle. Copiar esos valores al registro del cambio. No se genera un lote vacío si no existen actualizaciones de seguridad resolubles. Ante ese caso, revisar updateinfo y los repositorios para distinguir ausencia de avisos de metadatos incompletos.</p>
+<p>En DEV, revisar el manifiesto con el hash real emitido:</p>
+<pre><code class="language-bash">sudo /usr/bin/python3 /var/lib/p003/bin/lote.py verificar --archivo /var/lib/p003/artefactos/P003-L001.tar.gz --lote P003-L001 --sha256 SHA256_DEL_LOTE --manifiesto
+</code></pre>
+<p><code>SHA256_DEL_LOTE</code> representa el digest emitido por la preparación. La CLI rechaza ese texto de ejemplo hasta sustituirlo por 64 caracteres hexadecimales reales. Conservar el artefacto y la revisión de código aprobada juntos en el registro del cambio.</p>
+<h2 id="3-distribuir-exactamente-el-mismo-archivo">3. Distribuir exactamente el mismo archivo</h2>
+<p>Hay dos opciones operativas:</p>
+<p><strong>Almacén HTTPS.</strong> Publicar el bundle en un repositorio de artefactos con acceso controlado y TLS confiable. Ejecutar <code>00-distribuir-lote.yml</code> en cada ambiente usando <code>autorizar_descarga: true</code>, <code>p003_lote_url</code>, <code>p003_lote_id</code> y <code>p003_lote_sha256</code>. Los headers de autenticación, si se necesitan, se inyectan mediante una credencial AAP en <code>p003_cabeceras_artefactos</code>; no se incluyen en Git.</p>
+<p><strong>Transferencia privada del laboratorio.</strong> Preparar una copia legible solo por el operador, transferirla por SCP/SFTP y colocarla en QA con propietario root. Por ejemplo, en DEV:</p>
+<pre><code class="language-bash">sudo install -m 0600 -o admin -g admin /var/lib/p003/artefactos/P003-L001.tar.gz /home/admin/P003-L001.tar.gz
+</code></pre>
+<p>Después de transferir esa misma copia por SSH a QA, en QA:</p>
+<pre><code class="language-bash">sudo install -d -o root -g root -m 0700 /var/lib/p003/artefactos
+sudo install -o root -g root -m 0600 /home/admin/P003-L001.tar.gz /var/lib/p003/artefactos/P003-L001.tar.gz
+sudo sha256sum /var/lib/p003/artefactos/P003-L001.tar.gz
+</code></pre>
+<p>No se copia la clave privada del controlador a los nodos. El bundle no se guarda en el directorio de trabajo efímero de un Execution Environment como único respaldo. Las copias de transferencia se retiran después de confirmar la conservación del artefacto aprobado.</p>
+<h2 id="4-registrar-el-cambio">4. Registrar el cambio</h2>
+<p>Copiar <a href="../variables/cambio.ejemplo.yml.html">cambio.ejemplo.yml</a> a <code>cambio.local.yml</code> y completar:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Regla</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ambiente</code></td>
+<td><code>dev</code> o <code>qa</code>, coincidente con inventario y límite</td>
+</tr>
+<tr>
+<td><code>autorizar_cambios</code></td>
+<td>Booleano YAML <code>true</code> después de aprobar la ventana</td>
+</tr>
+<tr>
+<td><code>id_cambio</code></td>
+<td>Referencia propia, sin espacios ni rutas</td>
+</tr>
+<tr>
+<td><code>revision_esperada</code></td>
+<td>SHA Git completo de 40 caracteres, obtenido con <code>git rev-parse HEAD</code></td>
+</tr>
+<tr>
+<td><code>p003_lote_id</code></td>
+<td>ID emitido en la preparación</td>
+</tr>
+<tr>
+<td><code>p003_lote_sha256</code></td>
+<td>SHA-256 del archivo completo, aprobado por un canal confiable</td>
+</tr>
+<tr>
+<td><code>p003_snapshot_previo</code></td>
+<td><code>110:nombre_snapshot</code> en DEV; <code>111:nombre_snapshot</code> en QA según inventario</td>
+</tr>
+<tr>
+<td><code>aprobacion_dev</code></td>
+<td>En QA, referencia del registro de aprobación y resultados de DEV</td>
+</tr>
+<tr>
+<td><code>autorizar_reinicio</code></td>
+<td>Booleano independiente para la ventana de reinicio</td>
+</tr>
+</tbody>
+</table>
+<p>El hash se conserva sin cambios entre DEV y QA. Si se requiere modificar un paquete, se prepara otro lote y se repite la validación DEV. En CLI se ejecuta desde el commit aprobado; en AAP se exige que <code>awx_project_revision</code> coincida con <code>revision_esperada</code>.</p>
+<h2 id="5-aplicar-y-validar-dev">5. Aplicar y validar DEV</h2>
+<pre><code class="language-bash">ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml --limit p003_dev -e @cambio.local.yml --ask-become-pass
+ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/04-postcheck.yml --limit p003_dev -e @cambio.local.yml --ask-become-pass
+</code></pre>
+<p>La aplicación no habilita repositorios remotos ni vuelve a consultar paquetes <code>latest</code>. Conserva un recibo JSON en <code>/var/lib/p003/evidencias</code>. El postcheck inicial confirma paquetes y servicios; las pruebas de una aplicación deben añadirse según su protocolo y sus criterios funcionales.</p>
+<p>Con <code>autorizar_reinicio: true</code> y dentro de la ventana:</p>
+<pre><code class="language-bash">ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/03-reinicio-controlado.yml --limit p003_dev -e @cambio.local.yml --ask-become-pass
+ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/04-postcheck.yml --limit p003_dev -e @cambio.local.yml -e '{&quot;p003_exigir_kernel_actual&quot;:true}' --ask-become-pass
+</code></pre>
+<p>El reinicio exige la RPMDB final del lote y después comprueba el kernel-core más reciente instalado. No se reinicia en respuesta automática a un simple código de retorno de <code>needs-restarting</code>.</p>
+<h2 id="6-promover-a-qa">6. Promover a QA</h2>
+<p>La aprobación debe identificar el mismo SHA Git y el mismo SHA-256 del artefacto probados en DEV. Revisar nuevamente el snapshot de QA. Crear <code>cambio-qa.local.yml</code> con <code>ambiente: qa</code>, la referencia de snapshot de QA y <code>aprobacion_dev</code>; conservar el lote y sus digests.</p>
+<p>Ejecutar precheck, aplicación, reinicio autorizado y postcheck sobre <code>--limit p003_qa</code>, usando las mismas rutas de playbooks. La coincidencia del conjunto inicial de paquetes se comprueba automáticamente. Una diferencia detiene la promoción; no se corrige con un <code>dnf update</code> general.</p>
+<h2 id="cierre-y-limpieza-operativa">Cierre y limpieza operativa</h2>
+<p>Guardar jobs AAP, revisión, hashes, manifiesto, pruebas funcionales y decisión final. Revisar nuevos avisos de seguridad como una consulta distinta: los repositorios pueden haber publicado avisos después del lote. Retener el bundle y los snapshots conforme a la política del laboratorio; eliminar snapshots o RPMs requiere una decisión de retención posterior, separada del parcheo.</p>
+<p>Los playbooks de preparación, aplicación y reinicio rechazan <code>--check</code> para evitar confundir una simulación con evidencia de transacción. Para revisión sin instalar se usan <code>01-precheck.yml</code>, <code>lote.py verificar</code> y la inspección del manifiesto.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

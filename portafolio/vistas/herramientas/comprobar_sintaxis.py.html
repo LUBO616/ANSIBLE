@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>comprobar_sintaxis.py · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / herramientas/comprobar_sintaxis.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>comprobar_sintaxis.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Ejecuta syntax-check sobre todos los playbooks, sin conexiones remotas.&quot;&quot;&quot;
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+
+import yaml
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+
+def main():
+    binario = shutil.which(&quot;ansible-playbook&quot;)
+    if not binario:
+        print(&quot;Instalar requirements-ci.txt en el entorno de validación.&quot;, file=sys.stderr)
+        return 2
+    entorno = os.environ.copy()
+    entorno[&quot;ANSIBLE_NOCOLOR&quot;] = &quot;1&quot;
+    fallos = []
+    total = 0
+    for ruta in sorted((RAIZ / &quot;proyectos&quot;).rglob(&quot;*.yml&quot;)):
+        if &quot;playbooks&quot; not in ruta.parts:
+            continue
+        contenido = yaml.safe_load(ruta.read_text())
+        if not isinstance(contenido, list) or not any(
+            isinstance(p, dict) and (&quot;hosts&quot; in p or &quot;ansible.builtin.import_playbook&quot; in p or &quot;import_playbook&quot; in p)
+            for p in contenido
+        ):
+            continue
+        total += 1
+        resultado = subprocess.run(
+            [binario, &quot;--syntax-check&quot;, &quot;-i&quot;, str(RAIZ / &quot;inventarios/ejemplo/hosts.yml&quot;), str(ruta)],
+            cwd=RAIZ, env=entorno, text=True, capture_output=True, timeout=60,
+        )
+        if resultado.returncode:
+            fallos.append(str(ruta.relative_to(RAIZ)))
+            print(resultado.stdout + resultado.stderr, file=sys.stderr)
+    print(f&quot;Sintaxis: {total - len(fallos)}/{total} playbooks correctos&quot;)
+    for fallo in fallos:
+        print(f&quot;FALLO: {fallo}&quot;, file=sys.stderr)
+    return 1 if fallos or total == 0 else 0
+
+
+if __name__ == &quot;__main__&quot;:
+    sys.exit(main())
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

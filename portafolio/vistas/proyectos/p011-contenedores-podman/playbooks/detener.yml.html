@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>detener.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p011-contenedores-podman/playbooks/detener.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>detener.yml</h1><pre class="codigo-fuente"><code>---
+- name: P011 | Detener la aplicacion del laboratorio
+  hosts: laboratorio
+  gather_facts: true
+  become: false
+  tasks:
+    - name: Autorizar la detencion
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - ansible_facts.user_uid | int &gt; 0
+    - name: Detener exclusivamente la unidad del proyecto
+      ansible.builtin.systemd_service:
+        name: lab-web.service
+        scope: user
+        state: stopped
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ ansible_facts.user_uid }}
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

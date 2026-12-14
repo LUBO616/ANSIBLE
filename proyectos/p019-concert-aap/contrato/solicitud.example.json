@@ -1,0 +1,10 @@
+{
+  "id_evento": "00000000-0000-4000-8000-000000000001",
+  "id_cambio": "LAB-P003-001",
+  "ambiente": "dev",
+  "revision": "",
+  "lote_id": "P003-laboratorio",
+  "lote_sha256": "",
+  "snapshot_previo": "110:p003-base-20261214",
+  "aprobacion_dev": ""
+}

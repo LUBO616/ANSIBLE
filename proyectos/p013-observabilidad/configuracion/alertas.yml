@@ -1,0 +1,30 @@
+---
+groups:
+  - name: p013-laboratorio
+    rules:
+      - alert: NodoSinMetricas
+        expr: up{job="linux-laboratorio"} == 0
+        for: 2m
+        labels:
+          severidad: critica
+        annotations:
+          summary: Sin metricas de {{ $labels.instance }}
+      - alert: MemoriaDisponibleBaja
+        expr: node_memory_MemAvailable_bytes{job="linux-laboratorio"} / node_memory_MemTotal_bytes{job="linux-laboratorio"}
+          < 0.15
+        for: 5m
+        labels:
+          severidad: advertencia
+        annotations:
+          summary: Memoria disponible inferior al 15% en {{ $labels.instance }}
+      - alert: EspacioDisponibleBajo
+        expr: |-
+          (node_filesystem_avail_bytes{job="linux-laboratorio",fstype!~"tmpfs|overlay|squashfs"}
+          / node_filesystem_size_bytes{job="linux-laboratorio",fstype!~"tmpfs|overlay|squashfs"} < 0.15)
+          and on(instance,device,mountpoint) (node_filesystem_readonly{job="linux-laboratorio"} == 0)
+        for: 5m
+        labels:
+          severidad: advertencia
+        annotations:
+          summary: Espacio disponible inferior al 15% en {{ $labels.instance }} {{ $labels.mountpoint
+            }}

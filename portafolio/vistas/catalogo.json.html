@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>catalogo.json · ANSIBLE LAB</title><link rel="icon" href="../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../index.html"><img src="../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../index.html#proyectos">Proyectos</a><a href="../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../index.html">LUBO616</a> / catalogo.json</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>catalogo.json</h1><pre class="codigo-fuente"><code>{
+  &quot;edicion&quot;: &quot;2026.12&quot;,
+  &quot;autor&quot;: &quot;Ángel Lubo · LUBO616&quot;,
+  &quot;fecha&quot;: &quot;2026-12-14&quot;,
+  &quot;proyectos&quot;: [
+    {
+      &quot;id&quot;: &quot;P001&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p001-descubrimiento-linux&quot;,
+      &quot;titulo&quot;: &quot;Descubrimiento de Linux&quot;,
+      &quot;dominio&quot;: &quot;Fundamentos&quot;,
+      &quot;lema&quot;: &quot;Inventariar antes de cambiar.&quot;,
+      &quot;resumen&quot;: &quot;Facts, versiones y capacidad en una salida estructurada.&quot;,
+      &quot;entrada&quot;: &quot;Inventario y conectividad SSH&quot;,
+      &quot;salida&quot;: &quot;Informe del estado inicial&quot;,
+      &quot;nivel&quot;: &quot;Inicial&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P002&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p002-configuracion-base&quot;,
+      &quot;titulo&quot;: &quot;Configuración base&quot;,
+      &quot;dominio&quot;: &quot;Fundamentos&quot;,
+      &quot;lema&quot;: &quot;Una línea base repetible.&quot;,
+      &quot;resumen&quot;: &quot;Gestionar parámetros delimitados y verificar convergencia.&quot;,
+      &quot;entrada&quot;: &quot;Variables de configuración aprobadas&quot;,
+      &quot;salida&quot;: &quot;Configuración y comprobación posterior&quot;,
+      &quot;nivel&quot;: &quot;Inicial&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P003&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p003-parcheo-seguridad&quot;,
+      &quot;titulo&quot;: &quot;Parches de seguridad&quot;,
+      &quot;dominio&quot;: &quot;Operación&quot;,
+      &quot;lema&quot;: &quot;El mismo cambio en DEV y QA.&quot;,
+      &quot;resumen&quot;: &quot;Preparar un lote verificable, aplicar con aprobación y comprobar el resultado.&quot;,
+      &quot;entrada&quot;: &quot;Línea base, lote RPM y aprobación&quot;,
+      &quot;salida&quot;: &quot;Manifiesto, precheck y postcheck&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P004&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p004-deteccion-desviaciones&quot;,
+      &quot;titulo&quot;: &quot;Detección de desviaciones&quot;,
+      &quot;dominio&quot;: &quot;Operación&quot;,
+      &quot;lema&quot;: &quot;Detectar lo que cambió.&quot;,
+      &quot;resumen&quot;: &quot;Comparar una referencia aprobada con el estado de un sistema.&quot;,
+      &quot;entrada&quot;: &quot;Referencia y rutas evaluadas&quot;,
+      &quot;salida&quot;: &quot;Informe de diferencias&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P005&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p005-despliegue-web&quot;,
+      &quot;titulo&quot;: &quot;Despliegue web&quot;,
+      &quot;dominio&quot;: &quot;Operación&quot;,
+      &quot;lema&quot;: &quot;Publicar con una prueba funcional.&quot;,
+      &quot;resumen&quot;: &quot;Desplegar una aplicación de laboratorio y validar su respuesta.&quot;,
+      &quot;entrada&quot;: &quot;Artefacto y parámetros del servicio&quot;,
+      &quot;salida&quot;: &quot;Servicio validado y recuperación&quot;,
+      &quot;nivel&quot;: &quot;Inicial&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P006&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p006-recuperacion&quot;,
+      &quot;titulo&quot;: &quot;Recuperación controlada&quot;,
+      &quot;dominio&quot;: &quot;Operación&quot;,
+      &quot;lema&quot;: &quot;Volver a un punto conocido.&quot;,
+      &quot;resumen&quot;: &quot;Inspeccionar recuperación y documentar restauración de una VM.&quot;,
+      &quot;entrada&quot;: &quot;VMID, snapshot y alcance&quot;,
+      &quot;salida&quot;: &quot;Runbook y verificaciones de recuperación&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P007&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p007-hardening-linux&quot;,
+      &quot;titulo&quot;: &quot;Hardening de Linux&quot;,
+      &quot;dominio&quot;: &quot;Seguridad&quot;,
+      &quot;lema&quot;: &quot;Reducir exposición con alcance definido.&quot;,
+      &quot;resumen&quot;: &quot;Aplicar un conjunto acotado de controles sin perder acceso administrativo.&quot;,
+      &quot;entrada&quot;: &quot;Controles autorizados&quot;,
+      &quot;salida&quot;: &quot;Configuración validada y respaldo&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P008&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p008-auditoria-cumplimiento&quot;,
+      &quot;titulo&quot;: &quot;Auditoría de cumplimiento&quot;,
+      &quot;dominio&quot;: &quot;Seguridad&quot;,
+      &quot;lema&quot;: &quot;Medir conformidad con una política.&quot;,
+      &quot;resumen&quot;: &quot;Evaluar con OpenSCAP y resumir resultados sin remediación automática.&quot;,
+      &quot;entrada&quot;: &quot;Datastream y perfil SCAP&quot;,
+      &quot;salida&quot;: &quot;ARF, reporte y resumen&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P009&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p009-secretos-vault&quot;,
+      &quot;titulo&quot;: &quot;Secretos con Vault&quot;,
+      &quot;dominio&quot;: &quot;Seguridad&quot;,
+      &quot;lema&quot;: &quot;Credenciales fuera del código.&quot;,
+      &quot;resumen&quot;: &quot;Consumir KVv2 con identidad, TLS y políticas de mínimo privilegio.&quot;,
+      &quot;entrada&quot;: &quot;Endpoint y credencial externa&quot;,
+      &quot;salida&quot;: &quot;Lectura validada sin exposición&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P010&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p010-certificados-tls&quot;,
+      &quot;titulo&quot;: &quot;Certificados TLS&quot;,
+      &quot;dominio&quot;: &quot;Seguridad&quot;,
+      &quot;lema&quot;: &quot;Emitir identidad con vencimiento.&quot;,
+      &quot;resumen&quot;: &quot;Solicitar certificados a Vault PKI y proteger el material privado.&quot;,
+      &quot;entrada&quot;: &quot;AppRole, rol PKI y nombres permitidos&quot;,
+      &quot;salida&quot;: &quot;Certificado y clave protegida&quot;,
+      &quot;nivel&quot;: &quot;Avanzado&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P011&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p011-contenedores-podman&quot;,
+      &quot;titulo&quot;: &quot;Contenedores con Podman&quot;,
+      &quot;dominio&quot;: &quot;Plataformas&quot;,
+      &quot;lema&quot;: &quot;Servicios declarados por digest.&quot;,
+      &quot;resumen&quot;: &quot;Administrar un servicio de laboratorio con Quadlet y una imagen identificada.&quot;,
+      &quot;entrada&quot;: &quot;Imagen OCI por digest y usuario&quot;,
+      &quot;salida&quot;: &quot;Servicio rootless y validación&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P012&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p012-aprovisionamiento-proxmox&quot;,
+      &quot;titulo&quot;: &quot;Aprovisionamiento Proxmox&quot;,
+      &quot;dominio&quot;: &quot;Plataformas&quot;,
+      &quot;lema&quot;: &quot;Crear sin reutilizar identidades.&quot;,
+      &quot;resumen&quot;: &quot;Clonar una VM mediante API con alcance y VMID nuevos.&quot;,
+      &quot;entrada&quot;: &quot;Plantilla, destino y token limitado&quot;,
+      &quot;salida&quot;: &quot;Tarea API y VM detenida&quot;,
+      &quot;nivel&quot;: &quot;Avanzado&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P013&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p013-observabilidad&quot;,
+      &quot;titulo&quot;: &quot;Observabilidad&quot;,
+      &quot;dominio&quot;: &quot;Plataformas&quot;,
+      &quot;lema&quot;: &quot;Convertir estado en señales.&quot;,
+      &quot;resumen&quot;: &quot;Definir recopilación, alertas y visualización de métricas.&quot;,
+      &quot;entrada&quot;: &quot;Destinos Prometheus y Grafana&quot;,
+      &quot;salida&quot;: &quot;Reglas y dashboard versionado&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P014&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p014-respaldos&quot;,
+      &quot;titulo&quot;: &quot;Respaldos verificables&quot;,
+      &quot;dominio&quot;: &quot;Operación&quot;,
+      &quot;lema&quot;: &quot;La copia también se comprueba.&quot;,
+      &quot;resumen&quot;: &quot;Crear respaldos con manifiesto y un procedimiento de restauración.&quot;,
+      &quot;entrada&quot;: &quot;Rutas, destino y política&quot;,
+      &quot;salida&quot;: &quot;Copia con sumas y validación&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P015&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p015-automatizacion-redes&quot;,
+      &quot;titulo&quot;: &quot;Automatización de redes&quot;,
+      &quot;dominio&quot;: &quot;Integración&quot;,
+      &quot;lema&quot;: &quot;Inspeccionar por SSH y API.&quot;,
+      &quot;resumen&quot;: &quot;Obtener estado de red con identidad y transporte verificados.&quot;,
+      &quot;entrada&quot;: &quot;Inventario y endpoint autorizado&quot;,
+      &quot;salida&quot;: &quot;Evidencia de conectividad&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P016&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p016-event-driven-ansible&quot;,
+      &quot;titulo&quot;: &quot;Event-Driven Ansible&quot;,
+      &quot;dominio&quot;: &quot;Integración&quot;,
+      &quot;lema&quot;: &quot;Responder a eventos delimitados.&quot;,
+      &quot;resumen&quot;: &quot;Validar y deduplicar eventos antes de invocar una automatización.&quot;,
+      &quot;entrada&quot;: &quot;Evento y reglas de aceptación&quot;,
+      &quot;salida&quot;: &quot;Decisión y acción controlada&quot;,
+      &quot;nivel&quot;: &quot;Avanzado&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P017&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p017-cicd-aap&quot;,
+      &quot;titulo&quot;: &quot;CI/CD con AAP&quot;,
+      &quot;dominio&quot;: &quot;Integración&quot;,
+      &quot;lema&quot;: &quot;Del commit al job trazable.&quot;,
+      &quot;resumen&quot;: &quot;Validar contenido y lanzar plantillas por API con revisión y límite aprobados.&quot;,
+      &quot;entrada&quot;: &quot;Revisión, plantilla y credencial&quot;,
+      &quot;salida&quot;: &quot;ID de job y resultado&quot;,
+      &quot;nivel&quot;: &quot;Avanzado&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P018&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p018-remediacion-seguridad&quot;,
+      &quot;titulo&quot;: &quot;Remediación de seguridad&quot;,
+      &quot;dominio&quot;: &quot;Seguridad&quot;,
+      &quot;lema&quot;: &quot;Corregir un hallazgo concreto.&quot;,
+      &quot;resumen&quot;: &quot;Aplicar una remediación acotada y verificar su efecto.&quot;,
+      &quot;entrada&quot;: &quot;Hallazgo y autorización&quot;,
+      &quot;salida&quot;: &quot;Cambio y comprobación dirigida&quot;,
+      &quot;nivel&quot;: &quot;Intermedio&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P019&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p019-concert-aap&quot;,
+      &quot;titulo&quot;: &quot;Concert + AAP&quot;,
+      &quot;dominio&quot;: &quot;Integración&quot;,
+      &quot;lema&quot;: &quot;Coordinar a través de un contrato.&quot;,
+      &quot;resumen&quot;: &quot;Integrar workflows de Concert con la API de ejecución de AAP.&quot;,
+      &quot;entrada&quot;: &quot;Solicitud validada y plantilla&quot;,
+      &quot;salida&quot;: &quot;Job correlacionado y estado&quot;,
+      &quot;nivel&quot;: &quot;Avanzado&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    },
+    {
+      &quot;id&quot;: &quot;P020&quot;,
+      &quot;ruta&quot;: &quot;proyectos/p020-orquestacion-integral&quot;,
+      &quot;titulo&quot;: &quot;Orquestación integral&quot;,
+      &quot;dominio&quot;: &quot;Integración&quot;,
+      &quot;lema&quot;: &quot;Conectar controles y evidencias.&quot;,
+      &quot;resumen&quot;: &quot;Componer el proceso de parcheo, secretos y observabilidad con puertas de aprobación.&quot;,
+      &quot;entrada&quot;: &quot;Plan aprobado y servicios disponibles&quot;,
+      &quot;salida&quot;: &quot;Promoción trazable de DEV a QA&quot;,
+      &quot;nivel&quot;: &quot;Avanzado&quot;,
+      &quot;estado&quot;: &quot;Implementado · validación de laboratorio pendiente&quot;
+    }
+  ]
+}
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

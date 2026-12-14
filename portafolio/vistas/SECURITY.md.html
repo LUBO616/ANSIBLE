@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seguridad del repositorio · ANSIBLE LAB</title><link rel="icon" href="../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../index.html"><img src="../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../index.html#proyectos">Proyectos</a><a href="../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../index.html">LUBO616</a> / SECURITY.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="seguridad-del-repositorio">Seguridad del repositorio</h1>
+<h2 id="alcance">Alcance</h2>
+<p>Contenido para laboratorios autorizados. Los ejemplos de infraestructura, endpoints y eventos son referencias adaptables. Las credenciales se inyectan en tiempo de ejecución desde AAP, variables de entorno controladas o un gestor de secretos.</p>
+<h2 id="reportar-un-problema">Reportar un problema</h2>
+<p>Para una vulnerabilidad, usar <strong>Security → Report a vulnerability</strong> cuando el repositorio tenga habilitado el reporte privado. Si no está disponible, abrir un issue que solicite un canal de contacto sin publicar credenciales, pruebas de explotación ni datos de sistemas. La habilitación del reporte privado es una configuración del repositorio, independiente de estos archivos.</p>
+<p>Un reporte útil incluye proyecto, revisión de Git, versiones relevantes, efecto esperado, efecto observado y reproducción con datos sintéticos. No adjuntar tokens, claves SSH, claves de desellado, snapshots ni logs sin revisar.</p>
+<h2 id="controles-de-ejecucion">Controles de ejecución</h2>
+<ul>
+<li>Separación de DEV y QA, límites de hosts y permisos mínimos en AAP.</li>
+<li>Aprobación explícita para cambios y reinicios; los valores YAML deben ser booleanos.</li>
+<li>Verificación TLS y huellas SSH. La confianza en la CA se configura en el entorno ejecutor.</li>
+<li>Datos sensibles con <code>no_log</code>, sin registros en Git ni parámetros secretos en la línea de comandos.</li>
+<li>Artefactos de parcheo identificados por hash y aprobados fuera de la máquina objetivo.</li>
+<li>CI sin credenciales del laboratorio, sin conexiones a hosts y sin despliegues por <code>push</code>.</li>
+</ul>
+<h2 id="dependencias">Dependencias</h2>
+<p><code>requirements-ci.txt</code> fija el entorno de comprobación de esta entrega. No representa una promesa de soporte indefinido. Evaluar cambios de versión con una rama y repetir los controles. La compatibilidad del producto AAP se determina mediante la matriz vigente del fabricante y el Execution Environment seleccionado.</p>
+<p>Las revisiones automáticas reducen errores, pero no sustituyen una revisión de alcance, restauración probada y validación de la aplicación.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

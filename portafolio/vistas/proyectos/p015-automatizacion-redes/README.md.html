@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P015 · Automatización de redes · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p015-automatizacion-redes/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p015-automatizacion-de-redes">P015 · Automatización de redes</h1>
+<p>Inspección de conectividad lógica Linux y de un endpoint de estado HTTPS. Produce evidencias sobre interfaces, rutas y listeners sin alterar rutas, DNS, firewall ni equipos de red.</p>
+<p><strong>Estado:</strong> implementación de referencia; ejecución contra los activos del laboratorio pendiente.</p>
+<h2 id="entradas-y-alcance">Entradas y alcance</h2>
+<ul>
+<li>Una credencial SSH de lectura y un inventario limitado a hosts Linux con iproute2.</li>
+<li>Un endpoint GET de salud documentado por el propietario del servicio.</li>
+<li>CA confiable en el EE. RED_API_TOKEN solo si la API requiere Bearer, inyectado como credencial.</li>
+</ul>
+<p>El ejemplo /api/health es un contrato de muestra que debe sustituirse por una ruta real del producto; no se afirma que exista en cualquier dispositivo. No se ejecutan comandos CLI de fabricantes ni se modifica un switch o firewall.</p>
+<h2 id="uso">Uso</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/inspeccionar-linux.yml
+ansible-playbook playbooks/consultar-api.yml -e @/ruta/privada/red.yml
+</code></pre>
+<p>En AAP, crear una plantilla para cada playbook. La inspección Linux usa Machine sin become. La consulta API ejecuta en el EE y requiere salida HTTPS hacia el destino, no conectividad desde el navegador del operador.</p>
+<h2 id="validacion">Validación</h2>
+<p>Revisar la interfaz esperada, dirección, gateway y puertos de aplicación. HTTP 200 o 204 solo valida el contrato definido; no garantiza una transacción de negocio. Comparar las evidencias previas/posteriores de P003. El cuerpo de la API y el token no se imprimen.</p>
+<h2 id="recuperacion-y-limites">Recuperación y límites</h2>
+<p>Los playbooks son de consulta y no requieren rollback. El rechazo de un certificado, una redirección o un código inesperado detiene la comprobación para investigar el origen. No se usa curl -k ni se relaja la comprobación de host SSH.</p>
+<p>Los resultados pueden contener direcciones internas. Se conservan como artifacts privados de AAP; para un portafolio público se utiliza una muestra anonimizada.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/command_module.html">Ansible command: ejecución y argv</a>.</li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/uri_module.html">Ansible URI: TLS y códigos esperados</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

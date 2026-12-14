@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>validar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p013-observabilidad/playbooks/validar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>validar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P013 | Consultar disponibilidad sin modificar el monitoreo
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Validar URL HTTPS
+      ansible.builtin.assert:
+        that: prometheus_url | default(&#x27;&#x27;) is match(&#x27;^https://[A-Za-z0-9.:-]+(:[0-9]+)?$&#x27;)
+    - name: Consultar series de disponibilidad
+      ansible.builtin.uri:
+        url: &#x27;{{ prometheus_url }}/api/v1/query?query={{ &#x27;&#x27;up{job=&quot;linux-laboratorio&quot;}&#x27;&#x27; | urlencode }}&#x27;
+        validate_certs: true
+        follow_redirects: none
+        status_code: 200
+        return_content: true
+      register: p013_metricas
+    - name: Exigir series presentes y disponibles
+      ansible.builtin.assert:
+        that:
+          - p013_metricas.json.status == &#x27;success&#x27;
+          - p013_metricas.json.data.result | length &gt;= 2
+          - p013_metricas.json.data.result | map(attribute=&#x27;metric.ambiente&#x27;) | unique | sort | list == [&#x27;dev&#x27;, &#x27;qa&#x27;]
+          - p013_metricas.json.data.result | map(attribute=&#x27;value&#x27;) | map(&#x27;last&#x27;) | unique | list == [&#x27;1&#x27;]
+        fail_msg: Revisar targets, CA, firewall y etiquetas; ausencia de series no equivale a salud.
+    - name: Publicar cantidad de nodos observados
+      ansible.builtin.debug:
+        msg: &#x27;Series de disponibilidad validas: {{ p013_metricas.json.data.result | length }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

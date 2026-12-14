@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bitácora de infraestructura · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/operacion/bitacora.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="bitacora-de-infraestructura">Bitácora de infraestructura</h1>
+<p><strong>Corte:</strong> 14 de diciembre de 2026. <strong>Zona de operación:</strong> America/Mexico_City.</p>
+<p>Registro de la preparación del laboratorio. Los resultados de esta tabla proceden de salidas de consola y comprobaciones operativas de la infraestructura. No sustituyen las pruebas de los playbooks publicados en esta versión.</p>
+<table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Evidencia registrada</th>
+<th>Alcance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Almacenamiento externo</td>
+<td>Thin pool reactivado en <code>rw</code>; sin discos de VMs tras la limpieza</td>
+<td>Disponibilidad lógica recuperada; salud física pendiente de diagnóstico específico</td>
+</tr>
+<tr>
+<td>Concert, VM 100</td>
+<td>Nodo K3s Ready, pods de workflows Running, respuesta HTTPS y exportación de workflows</td>
+<td>Recuperación de acceso y extracción; integración nueva pendiente</td>
+</tr>
+<tr>
+<td>Vault, VM 101</td>
+<td>Instalación Community, Raft, TLS y acceso a UI</td>
+<td>Servidor de laboratorio; HA multinodo no implementada</td>
+</tr>
+<tr>
+<td>AAP, VM 102</td>
+<td>Instalador con <code>failed=0</code>, acceso a plataforma y ejecución ad hoc</td>
+<td>Plataforma operativa; no equivale a todos los proyectos validados</td>
+</tr>
+<tr>
+<td>DEV y QA</td>
+<td>SSH por clave, Python 3.12.13 y elevación sudo comprobados</td>
+<td>Conectividad y privilegio para el laboratorio</td>
+</tr>
+<tr>
+<td>DEV y QA</td>
+<td>Snapshot frío <code>p003-base-20261214</code>, sin memoria</td>
+<td>Línea base anterior al parcheo</td>
+</tr>
+<tr>
+<td>P003</td>
+<td>Nodos preparados sin actualizar paquetes</td>
+<td>Aplicación y promoción de un lote pendientes</td>
+</tr>
+<tr>
+<td>Grafana, VM 103</td>
+<td>ID reservado</td>
+<td>Despliegue pendiente</td>
+</tr>
+</tbody>
+</table>
+<h2 id="decisiones-de-diseno">Decisiones de diseño</h2>
+<p>Los servicios permanentes conservan los IDs 100–103. DEV y QA se mantienen como destinos independientes. Las direcciones y secretos operativos se excluyen del repositorio público. Las versiones registradas son RHEL 10.3 en AAP/Vault y Rocky Linux 10.2 en DEV/QA.</p>
+<p>Los snapshots se tomaron con las VMs apagadas y luego se reiniciaron. Las advertencias de sobreaprovisionamiento se contrastaron con el uso físico del pool. No existe una prueba de restauración independiente documentada en esta versión; esa comprobación pertenece al cierre de P014 y a la preparación de los cambios con impacto.</p>
+<h2 id="siguiente-evidencia-necesaria">Siguiente evidencia necesaria</h2>
+<p>La aceptación de P003 requiere identificar revisión de Git y lote, registrar precheck, resultado de aplicación, decisión de reinicio, prueba funcional y aprobación de QA. Las integraciones con Vault, Grafana y Concert necesitan su propio registro de credenciales por referencia, endpoint verificado y resultado funcional. Las muestras sintéticas de tests no se registran como ejecuciones de plataforma.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

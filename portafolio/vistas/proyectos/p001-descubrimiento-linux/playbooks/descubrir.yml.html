@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>descubrir.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p001-descubrimiento-linux/playbooks/descubrir.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>descubrir.yml</h1><pre class="codigo-fuente"><code>---
+- name: P001 | Descubrir infraestructura Linux
+  hosts: laboratorio
+  gather_facts: false
+  become: false
+  vars:
+    p001_directorio_salida: &quot;{{ playbook_dir }}/../salidas&quot;
+    p001_incluir_paquetes: false
+  tasks:
+    - name: Validar identificador del activo y selector de paquetes
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match(&#x27;^[A-Za-z0-9_.-]{1,128}$&#x27;)
+          - p001_incluir_paquetes is boolean
+        fail_msg: El identificador debe ser un nombre simple y el selector un booleano YAML.
+
+    - name: Obtener únicamente los hechos requeridos
+      ansible.builtin.setup:
+        gather_subset:
+          - &#x27;!all&#x27;
+          - &#x27;!min&#x27;
+          - distribution
+          - platform
+          - kernel
+          - hardware
+          - mounts
+          - default_ipv4
+          - python
+          - virtual
+        gather_timeout: 30
+
+    - name: Obtener estado de los servicios
+      ansible.builtin.service_facts:
+
+    - name: Obtener paquetes instalados cuando se solicita
+      ansible.builtin.package_facts:
+        manager: auto
+      when: p001_incluir_paquetes
+
+    - name: Formar registro del activo
+      ansible.builtin.set_fact:
+        p001_registro:
+          esquema: 1
+          activo: &quot;{{ inventory_hostname }}&quot;
+          ambiente: &quot;{{ ambiente | default(&#x27;sin_clasificar&#x27;) }}&quot;
+          sistema:
+            distribucion: &quot;{{ ansible_facts.distribution }}&quot;
+            version: &quot;{{ ansible_facts.distribution_version }}&quot;
+            arquitectura: &quot;{{ ansible_facts.architecture }}&quot;
+            kernel: &quot;{{ ansible_facts.kernel }}&quot;
+            python: &quot;{{ ansible_facts.python.version }}&quot;
+          recursos:
+            memoria_mib: &quot;{{ ansible_facts.memtotal_mb | int }}&quot;
+            procesadores_logicos: &quot;{{ ansible_facts.processor_vcpus | default(0) | int }}&quot;
+            montajes: &quot;{{ ansible_facts.mounts }}&quot;
+          red:
+            ipv4_principal: &quot;{{ ansible_facts.default_ipv4.address | default(&#x27;no_definida&#x27;) }}&quot;
+          servicios: &quot;{{ ansible_facts.services }}&quot;
+          paquetes: &quot;{{ ansible_facts.packages | default({}) if p001_incluir_paquetes else {} }}&quot;
+
+    - name: Crear salida privada en el ejecutor
+      ansible.builtin.file:
+        path: &quot;{{ p001_directorio_salida }}&quot;
+        state: directory
+        mode: &#x27;0700&#x27;
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Guardar inventario privado por activo
+      ansible.builtin.copy:
+        content: &quot;{{ p001_registro | to_nice_json }}
+&quot;
+        dest: &quot;{{ p001_directorio_salida }}/{{ inventory_hostname }}.json&quot;
+        mode: &#x27;0600&#x27;
+      delegate_to: localhost
+      become: false
+
+    - name: Publicar resumen del descubrimiento
+      ansible.builtin.set_stats:
+        data:
+          p001_activos_descubiertos: 1
+        per_host: false
+        aggregate: true
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

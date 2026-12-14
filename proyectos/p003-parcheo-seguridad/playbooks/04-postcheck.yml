@@ -1,0 +1,70 @@
+---
+- name: P003 | Verificar resultado sin recalcular el parcheo
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar ambiente
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Validar lote
+      ansible.builtin.import_tasks: tareas/guardas-lote.yml
+
+    - name: Vincular el postcheck AAP con la revisión aprobada
+      ansible.builtin.assert:
+        that:
+          - revision_esperada | default('') is match('^[0-9a-f]{40}$')
+          - awx_project_revision | default('') == revision_esperada
+          - id_cambio | default('') is match('^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$')
+          - ansible_play_hosts_all | length == 1
+      when: awx_job_id is defined
+  tasks:
+    - name: Validar política de comprobación de kernel
+      ansible.builtin.assert:
+        that:
+          - p003_exigir_kernel_actual is boolean
+
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Comparar resultado contra el manifiesto inmutable
+      ansible.builtin.command:
+        cmd: >-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py estado
+          --archivo {{ p003_lote_archivo | quote }}
+          --sha256 {{ p003_lote_sha256 | quote }}
+          --lote {{ p003_lote_id | quote }}
+          --requerir-aplicado
+          {{ '--exigir-kernel-actual' if p003_exigir_kernel_actual else '' }}
+      register: p003_postcheck
+      changed_when: false
+      check_mode: false
+
+    - name: Verificar salud final
+      ansible.builtin.import_tasks: tareas/salud.yml
+
+    - name: Publicar evidencia de consistencia de paquetes
+      ansible.builtin.debug:
+        msg: "{{ p003_postcheck.stdout | from_json }}"
+
+    - name: Publicar evidencia material de validación en AAP
+      ansible.builtin.set_stats:
+        data:
+          p003_evidencia:
+            etapa: postcheck
+            ambiente: "{{ ambiente }}"
+            id_cambio: "{{ id_cambio }}"
+            revision: "{{ revision_esperada }}"
+            lote: "{{ p003_lote_id }}"
+            sha256: "{{ p003_lote_sha256 }}"
+            host: "{{ inventory_hostname }}"
+            huella_rpm: "{{ (p003_postcheck.stdout | from_json).huella_rpm }}"
+            kernel_validado: "{{ p003_exigir_kernel_actual }}"
+        per_host: false
+        aggregate: false
+      when:
+        - id_cambio is defined
+        - revision_esperada is defined

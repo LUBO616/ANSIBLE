@@ -1,0 +1,77 @@
+---
+- name: P011 | Desplegar una aplicacion web con Quadlet rootless
+  hosts: laboratorio
+  gather_facts: true
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Validar autorizacion y parametros
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - ansible_facts.user_uid | int > 0
+          - imagen_referencia | default('') is match('^[a-z0-9][a-z0-9._:/-]+@sha256:[a-f0-9]{64}$')
+          - puerto_local | default(0) | int >= 1024
+          - puerto_local | int <= 65535
+          - puerto_contenedor | default(0) | int > 0
+          - puerto_contenedor | int <= 65535
+        fail_msg: Requiere autorizacion booleana, usuario sin root e imagen aprobada por digest.
+    - name: Comprobar Podman y cgroup v2
+      ansible.builtin.command:
+        argv:
+          - podman
+          - info
+          - --format
+          - json
+      register: p011_info
+      changed_when: false
+      check_mode: false
+    - name: Comprobar capacidad del host
+      ansible.builtin.assert:
+        that:
+          - (p011_info.stdout | from_json).host.cgroupVersion == 'v2'
+          - (p011_info.stdout | from_json).host.security.rootless
+    - name: Comprobar gestor systemd del usuario
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - --user
+          - show-environment
+      changed_when: false
+      check_mode: false
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ ansible_facts.user_uid }}
+  tasks:
+    - name: Crear directorio de Quadlet
+      ansible.builtin.file:
+        path: '{{ ansible_facts.user_dir }}/.config/containers/systemd'
+        state: directory
+        mode: '0700'
+    - name: Instalar unidad de aplicacion y conservar version previa
+      ansible.builtin.template:
+        src: ../plantillas/lab-web.container.j2
+        dest: '{{ ansible_facts.user_dir }}/.config/containers/systemd/lab-web.container'
+        mode: '0600'
+        backup: true
+      register: p011_unidad
+    - name: Cargar unidad y activar aplicacion
+      ansible.builtin.systemd_service:
+        name: lab-web.service
+        scope: user
+        daemon_reload: true
+        state: '{{ ''restarted'' if p011_unidad.changed else ''started'' }}'
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ ansible_facts.user_uid }}
+      when: not ansible_check_mode
+    - name: Verificar respuesta HTTP local
+      ansible.builtin.uri:
+        url: http://127.0.0.1:{{ puerto_local }}/
+        use_proxy: false
+        follow_redirects: none
+        status_code: 200
+      register: p011_respuesta
+      until: p011_respuesta.status | default(0) == 200
+      retries: 12
+      delay: 5
+      when: not ansible_check_mode

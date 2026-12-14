@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>registrar-base.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p004-deteccion-desviaciones/playbooks/registrar-base.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>registrar-base.yml</h1><pre class="codigo-fuente"><code>---
+- name: P004 | Registrar línea base autorizada
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Exigir aprobación de la línea base
+      ansible.builtin.assert:
+        that:
+          - autorizar_linea_base is boolean
+          - autorizar_linea_base
+          - p004_permitir_reemplazo_base is boolean
+        fail_msg: La línea base exige autorizar_linea_base=true de tipo booleano.
+
+    - name: Consultar archivos de referencia
+      ansible.builtin.import_tasks: tareas/capturar.yml
+
+    - name: Revisar si existe una referencia anterior
+      ansible.builtin.stat:
+        path: &quot;{{ p004_directorio_base }}/{{ inventory_hostname }}.json&quot;
+      register: p004_base_existente
+      delegate_to: localhost
+      become: false
+
+    - name: Proteger una referencia ya registrada
+      ansible.builtin.assert:
+        that:
+          - not p004_base_existente.stat.exists or p004_permitir_reemplazo_base
+        fail_msg: Ya hay una línea base. Su reemplazo requiere aprobación independiente.
+
+    - name: Crear directorio privado de línea base
+      ansible.builtin.file:
+        path: &quot;{{ p004_directorio_base }}&quot;
+        state: directory
+        mode: &#x27;0700&#x27;
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Guardar referencia aprobada
+      ansible.builtin.copy:
+        dest: &quot;{{ p004_directorio_base }}/{{ inventory_hostname }}.json&quot;
+        content: &quot;{{ {&#x27;esquema&#x27;: 1, &#x27;activo&#x27;: inventory_hostname, &#x27;archivos&#x27;: p004_actual} | to_nice_json }}
+&quot;
+        mode: &#x27;0600&#x27;
+      delegate_to: localhost
+      become: false
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

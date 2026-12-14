@@ -1,0 +1,82 @@
+---
+esquema: 1
+tipo: especificacion_de_configuracion
+proyecto: P003
+nombre: P003 - Promocion controlada DEV a QA
+estado_despliegue: pendiente_validacion_en_AAP
+recursos:
+  proyecto_scm:
+    repositorio: https://github.com/LUBO616/ANSIBLE.git
+    revision: requerida_sha_git_40
+    permitir_revision_al_lanzar: false
+  inventarios:
+    dev:
+      nombre: P003 - Inventario DEV
+      grupo: p003_dev
+      grupo_padre: p003_objetivos
+      credencial: P003 - Credencial Linux DEV
+    qa:
+      nombre: P003 - Inventario QA
+      grupo: p003_qa
+      grupo_padre: p003_objetivos
+      credencial: P003 - Credencial Linux QA
+  permitir_ejecuciones_simultaneas: false
+entradas_controladas:
+  - revision_esperada
+  - p003_lote_id
+  - p003_lote_sha256
+  - id_cambio
+  - p003_snapshot_previo
+nodos:
+  - id: precheck_dev
+    tipo: job
+    ambiente: dev
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/01-precheck.yml
+    siguiente_en_exito: aprobar_dev
+  - id: aprobar_dev
+    tipo: aprobacion_humana
+    timeout_segundos: 3600
+    siguiente_en_exito: aplicar_dev
+  - id: aplicar_dev
+    tipo: job
+    ambiente: dev
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml
+    siguiente_en_exito: reiniciar_dev
+  - id: reiniciar_dev
+    tipo: job
+    ambiente: dev
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/03-reinicio-controlado.yml
+    siguiente_en_exito: postcheck_dev
+  - id: postcheck_dev
+    tipo: job
+    ambiente: dev
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/04-postcheck.yml
+    siguiente_en_exito: aprobar_qa
+  - id: aprobar_qa
+    tipo: aprobacion_humana
+    timeout_segundos: 3600
+    siguiente_en_exito: precheck_qa
+  - id: precheck_qa
+    tipo: job
+    ambiente: qa
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/01-precheck.yml
+    siguiente_en_exito: aplicar_qa
+  - id: aplicar_qa
+    tipo: job
+    ambiente: qa
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml
+    siguiente_en_exito: reiniciar_qa
+  - id: reiniciar_qa
+    tipo: job
+    ambiente: qa
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/03-reinicio-controlado.yml
+    siguiente_en_exito: postcheck_qa
+  - id: postcheck_qa
+    tipo: job
+    ambiente: qa
+    playbook: proyectos/p003-parcheo-seguridad/playbooks/04-postcheck.yml
+    siguiente_en_exito: cierre
+politica_de_fallo:
+  detener_promocion: true
+  rollback_automatico: false
+  conservar_evidencia_fuera_de_la_vm: true

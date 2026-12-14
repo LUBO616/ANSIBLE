@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Portafolio de ingeniería de Ángel Lubo: veinte proyectos de automatización, seguridad e infraestructura con Ansible.">
+  <title>ANSIBLE LAB · Ángel Lubo</title>
+  <link rel="icon" href="activos/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="activos/estilo.css">
+  <script src="activos/catalogo.js" defer></script>
+  <script src="activos/portal.js" defer></script>
+</head>
+<body>
+  <a class="salto" href="#contenido">Ir al contenido</a>
+  <header class="cabecera">
+    <a class="marca" href="#inicio" aria-label="ANSIBLE LAB, inicio"><img src="activos/favicon.svg" alt="" width="32" height="32"><span>ANSIBLE<span class="suave"> / LAB</span></span></a>
+    <nav aria-label="Principal"><a href="#proyectos">Proyectos</a><a href="#metodo">Método</a><a href="#laboratorio">Laboratorio</a><a href="vistas/docs/README.md.html">Documentación <span aria-hidden="true">↗</span></a></nav>
+    <button id="movimiento" class="control-movimiento" type="button" aria-pressed="false" title="Pausar animaciones"><span aria-hidden="true">II</span> Movimiento</button>
+  </header>
+  <main id="contenido">
+    <section class="hero contenedor" id="inicio" aria-labelledby="titulo">
+      <div class="hero-texto">
+        <p class="ceja"><span class="punto"></span> LUBO616 · PORTAFOLIO DE INGENIERÍA</p>
+        <h1 id="titulo">Automatización,<br>con <em>control.</em></h1>
+        <p class="intro">Del inventario a la remediación.<br>Infraestructura como código, cambios trazables<br class="solo-escritorio"> y evidencia antes de promover.</p>
+        <div class="acciones"><a class="boton principal" href="#proyectos">Explorar proyectos <span aria-hidden="true">↗</span></a><a class="boton secundario" href="vistas/proyectos/p003-parcheo-seguridad/README.md.html">Abrir P003 <span aria-hidden="true">→</span></a></div>
+        <p class="nota-hero">ANSIBLE · LINUX · SEGURIDAD · PLATAFORMAS</p>
+      </div>
+      <div class="sistema" aria-label="Representación conceptual del flujo de automatización">
+        <div class="sistema-rotulo"><span>CONTROL DE CAMBIOS</span><span>REF. / 003</span></div>
+        <div class="radar"><div class="anillo a1"></div><div class="anillo a2"></div><div class="anillo a3"></div><div class="barrido"></div>
+          <svg class="red" viewBox="0 0 420 330" aria-hidden="true"><path d="M210 50 325 118 325 247 210 310 95 247 95 118ZM95 118 210 184 325 118M210 184V310"/><path class="trayecto" d="M210 50 325 118 325 247 210 310 95 247 95 118Z"/><circle cx="210" cy="50" r="5"/><circle cx="325" cy="118" r="5"/><circle cx="325" cy="247" r="5"/><circle cx="210" cy="310" r="5"/><circle cx="95" cy="247" r="5"/><circle cx="95" cy="118" r="5"/></svg>
+          <span class="nucleo">AAP</span><span class="nodo n1">GIT</span><span class="nodo n2">VAULT</span><span class="nodo n3">DEV</span><span class="nodo n4">QA</span>
+        </div>
+        <div class="terminal" aria-label="Contrato de referencia"><div><span class="dolar">$</span> inspeccionar <span class="valor">→</span> aprobar <span class="valor">→</span> aplicar</div><div><span class="muted">artefacto</span><span class="valor">mismo lote en DEV y QA</span></div><div><span class="muted">evidencia</span><span class="valor">por ejecución<span class="cursor">_</span></span></div></div>
+      </div>
+    </section>
+    <section class="metricas contenedor" aria-label="Alcance del portafolio"><div><strong>20</strong><span>PROYECTOS</span></div><div><strong>05</strong><span>DOMINIOS TÉCNICOS</span></div><div><strong>DEV <b>→</b> QA</strong><span>PROMOCIÓN CONTROLADA</span></div><div><strong>2026<span>.12</span></strong><span>EDICIÓN DEL PORTAFOLIO</span></div></section>
+    <section class="destacado contenedor" aria-labelledby="p003-titulo">
+      <div class="etiqueta-lateral">PROYECTO PRINCIPAL <span>03 / 20</span></div>
+      <div class="destacado-interior"><div><p class="ceja">P003 / OPERACIÓN LINUX</p><h2 id="p003-titulo">Un lote.<br>Dos ambientes.<br><span>Una decisión registrada.</span></h2><p>Parcheo de seguridad con línea base, paquetes verificables, aprobación y recuperación preparada. Cada etapa tiene una condición de entrada y una evidencia de salida.</p><a class="enlace" href="vistas/proyectos/p003-parcheo-seguridad/README.md.html">Ver implementación y procedimiento <span aria-hidden="true">↗</span></a></div>
+      <ol class="etapas"><li><span>01</span><div><h3>Observar</h3><p>Identidad, capacidad y paquetes de la línea base.</p></div></li><li><span>02</span><div><h3>Preparar</h3><p>Lote RPM, manifiesto y firmas verificables.</p></div></li><li><span>03</span><div><h3>Validar en DEV</h3><p>Cambio autorizado y comprobación funcional.</p></div></li><li><span>04</span><div><h3>Promover a QA</h3><p>Mismo artefacto y aprobación independiente.</p></div></li></ol></div>
+      <div class="pie-destacado"><span>CONTROL DE ALCANCE</span><span>INTEGRIDAD DEL ARTEFACTO</span><span>TRAZABILIDAD DEL RESULTADO</span></div>
+    </section>
+    <section class="catalogo contenedor" id="proyectos" aria-labelledby="catalogo-titulo">
+      <div class="titulo-seccion"><div><p class="ceja">01 / CATÁLOGO</p><h2 id="catalogo-titulo">Ingeniería que se puede recorrer.</h2></div><p>Implementaciones, procedimientos<br>y criterios de validación.</p></div>
+      <div class="barra-catalogo"><div class="filtros" role="group" aria-label="Filtrar por dominio"><button class="activo" type="button" data-filtro="Todos" aria-pressed="true">Todos</button><button type="button" data-filtro="Fundamentos" aria-pressed="false">Fundamentos</button><button type="button" data-filtro="Operación" aria-pressed="false">Operación</button><button type="button" data-filtro="Seguridad" aria-pressed="false">Seguridad</button><button type="button" data-filtro="Plataformas" aria-pressed="false">Plataformas</button><button type="button" data-filtro="Integración" aria-pressed="false">Integración</button></div><label class="buscar"><span aria-hidden="true">⌕</span><input id="buscar" type="search" placeholder="Buscar proyecto…" aria-label="Buscar por código, nombre o tecnología"></label></div>
+      <p id="cuenta" class="cuenta" aria-live="polite">20 proyectos · edición 2026.12</p>
+      <div id="tarjetas" class="tarjetas"></div>
+      <noscript><p>Consultar el <a href="vistas/proyectos/README.md.html">catálogo completo de proyectos</a> para navegar sin JavaScript.</p></noscript>
+      <p class="estado-catalogo"><span class="estado-punto"></span> Código implementado y comprobaciones locales. La validación de extremo a extremo se registra al ejecutar cada escenario en el laboratorio.</p>
+    </section>
+    <section class="metodo contenedor" id="metodo" aria-labelledby="metodo-titulo"><div class="titulo-seccion"><div><p class="ceja">02 / MÉTODO</p><h2 id="metodo-titulo">La operación también se diseña.</h2></div><a class="enlace" href="vistas/metodologia/README.md.html">Leer metodología ↗</a></div><div class="principios"><article><span>01_</span><h3>Alcance explícito</h3><p>Inventarios separados, identidades verificadas y permisos mínimos.</p></article><article><span>02_</span><h3>Cambio trazable</h3><p>Revisión de código y artefacto identificado antes de ejecutar.</p></article><article><span>03_</span><h3>Resultado comprobado</h3><p>Precheck, postcheck y aceptación funcional del sistema.</p></article><article><span>04_</span><h3>Recuperación preparada</h3><p>Punto de retorno, respaldo y criterios para detener la operación.</p></article></div></section>
+    <section class="laboratorio contenedor" id="laboratorio" aria-labelledby="laboratorio-titulo"><div class="titulo-seccion"><div><p class="ceja">03 / LABORATORIO</p><h2 id="laboratorio-titulo">Una plataforma. Responsabilidades claras.</h2></div><a class="enlace" href="vistas/docs/arquitectura/laboratorio.md.html">Arquitectura completa ↗</a></div><div class="lab-grid"><div class="lab-lista"><div class="lab-cab"><span>VMID</span><span>FUNCIÓN</span><span>ROL</span></div><div><b>100</b><span>Concert</span><small>Orquestación</small></div><div><b>101</b><span>Vault</span><small>Identidad y secretos</small></div><div><b>102</b><span>AAP</span><small>Ejecución y aprobación</small></div><div><b>103</b><span>Grafana</span><small>ID reservado</small></div><div><b>110</b><span>DEV</span><small>Prueba inicial</small></div><div><b>111</b><span>QA</span><small>Validación de promoción</small></div></div><div class="lab-nota"><p class="ceja">INFRAESTRUCTURA DE REFERENCIA</p><h3>Proxmox VE<br><span>+ Linux + APIs</span></h3><p>Servicios permanentes separados de las máquinas de práctica. Los ejemplos públicos usan direcciones de documentación y las credenciales se inyectan fuera del código.</p><a class="enlace" href="vistas/docs/operacion/bitacora.md.html">Consultar bitácora y límites ↗</a></div></div></section>
+    <section class="cierre contenedor"><div><p class="ceja">CÓDIGO · DOCUMENTACIÓN · EVIDENCIA</p><h2>Automatizar es asumir<br>el control del cambio.</h2></div><a class="boton principal" href="vistas/docs/guias/inicio.md.html">Comenzar la revisión ↗</a></section>
+  </main>
+  <footer class="pie contenedor"><div><strong>Ángel Lubo</strong><span> LUBO616 / ANSIBLE LAB</span></div><div><a href="vistas/docs/calidad/validacion.md.html">Calidad</a><a href="vistas/SECURITY.md.html">Seguridad</a><a href="vistas/LICENSE.html">MIT</a><a href="https://github.com/LUBO616/ANSIBLE" rel="noopener noreferrer">GitHub ↗</a></div><small>Portafolio independiente · 2026.12</small></footer>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>02-corregir.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p018-remediacion-seguridad/playbooks/02-corregir.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>02-corregir.yml</h1><pre class="codigo-fuente"><code>---
+- name: P018 | Corregir una politica puntual de permisos
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Exigir autorizacion y cambio identificado
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - id_cambio | default(&#x27;&#x27;) is match(&#x27;^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$&#x27;)
+          - not ansible_check_mode
+        fail_msg: Usar primero el playbook de auditoria; la correccion requiere autorizacion explicita.
+    - name: Capturar metadatos antes de cambiar
+      ansible.builtin.import_tasks: ../tasks/leer.yml
+    - name: Consultar la existencia de un registro previo
+      ansible.builtin.stat:
+        path: /var/lib/ansible-lab/p018/previo.json
+        follow: false
+      register: p018_previo_stat
+    - name: Exigir que el registro previo, si existe, sea seguro
+      ansible.builtin.assert:
+        that:
+          - &gt;-
+            not p018_previo_stat.stat.exists or (p018_previo_stat.stat.isreg and not p018_previo_stat.stat.islnk
+            and p018_previo_stat.stat.uid == 0 and p018_previo_stat.stat.mode == &#x27;0600&#x27;)
+    - name: Leer registro existente
+      ansible.builtin.slurp:
+        src: /var/lib/ansible-lab/p018/previo.json
+      register: p018_previo
+      when: p018_previo_stat.stat.exists
+    - name: Detenerse si cambio el contenido despues de la primera correccion
+      ansible.builtin.assert:
+        that:
+          - &gt;-
+            item.sha256 == ((p018_previo.content | b64decode | from_json).objetivos | selectattr(&#x27;ruta&#x27;,
+            &#x27;equalto&#x27;, item.ruta) | first).sha256
+        fail_msg: El contenido cambio desde la captura original; revisar el nuevo estado antes de modificar
+          permisos.
+      loop: &#x27;{{ p018_actual }}&#x27;
+      when: p018_previo_stat.stat.exists
+      loop_control:
+        label: &#x27;{{ item.ruta }}&#x27;
+    - name: Crear directorio privado de recuperacion
+      ansible.builtin.file:
+        path: /var/lib/ansible-lab/p018
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0700&#x27;
+    - name: Conservar metadatos originales una sola vez
+      ansible.builtin.copy:
+        dest: /var/lib/ansible-lab/p018/previo.json
+        content: &#x27;{{ {&#x27;&#x27;esquema&#x27;&#x27;: 1, &#x27;&#x27;id_cambio&#x27;&#x27;: id_cambio, &#x27;&#x27;objetivos&#x27;&#x27;: p018_actual} | to_nice_json
+          }}&#x27;
+        owner: root
+        group: root
+        mode: &#x27;0600&#x27;
+        force: false
+    - name: Aplicar la politica con recuperacion ante fallo
+      block:
+        - name: Ajustar solo propietario y permisos
+          ansible.builtin.file:
+            path: &#x27;{{ item.ruta }}&#x27;
+            state: file
+            owner: root
+            group: root
+            mode: &#x27;{{ item.modo }}&#x27;
+          loop:
+            - ruta: /etc/ssh/sshd_config
+              modo: &#x27;0600&#x27;
+            - ruta: /etc/crontab
+              modo: &#x27;0644&#x27;
+        - name: Verificar resultado
+          ansible.builtin.stat:
+            path: &#x27;{{ item.ruta }}&#x27;
+            follow: false
+          loop:
+            - ruta: /etc/ssh/sshd_config
+              modo: &#x27;0600&#x27;
+            - ruta: /etc/crontab
+              modo: &#x27;0644&#x27;
+          register: p018_final
+        - name: Exigir cumplimiento de la politica local
+          ansible.builtin.assert:
+            that:
+              - item.stat.mode == item.item.modo
+              - item.stat.uid == 0
+              - item.stat.gid == 0
+          loop: &#x27;{{ p018_final.results }}&#x27;
+          loop_control:
+            label: &#x27;{{ item.item.ruta }}&#x27;
+      rescue:
+        - name: Recuperar metadatos de esta ejecucion
+          ansible.builtin.file:
+            path: &#x27;{{ item.ruta }}&#x27;
+            state: file
+            owner: &#x27;{{ item.uid }}&#x27;
+            group: &#x27;{{ item.gid }}&#x27;
+            mode: &#x27;{{ item.modo }}&#x27;
+          loop: &#x27;{{ p018_actual }}&#x27;
+        - name: Registrar fallo y detener
+          ansible.builtin.fail:
+            msg: La correccion fallo; se intento recuperar los metadatos previos. Revisar el resultado
+              completo.
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

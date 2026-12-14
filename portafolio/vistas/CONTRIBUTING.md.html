@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desarrollo y contribuciones · ANSIBLE LAB</title><link rel="icon" href="../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../index.html"><img src="../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../index.html#proyectos">Proyectos</a><a href="../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../index.html">LUBO616</a> / CONTRIBUTING.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="desarrollo-y-contribuciones">Desarrollo y contribuciones</h1>
+<h2 id="flujo">Flujo</h2>
+<ol>
+<li>Crear una rama por cambio: <code>feat/p003-validacion</code> o <code>fix/p009-timeout</code>.</li>
+<li>Definir objetivo, destino, efecto y recuperación antes de modificar automatizaciones.</li>
+<li>Actualizar código y documentación del mismo proyecto.</li>
+<li>Ejecutar los controles locales descritos en <a href="docs/calidad/validacion.md.html">calidad</a>.</li>
+<li>Presentar un Pull Request con resultado de las pruebas y límites conocidos.</li>
+<li>Integrar después de revisión; promover a AAP una revisión de Git identificable.</li>
+</ol>
+<h2 id="convenciones">Convenciones</h2>
+<p>Documentación, nombres de tareas y mensajes operativos en español. Los identificadores exigidos por Ansible, APIs y herramientas conservan su sintaxis original. Utilizar módulos FQCN, variables YAML tipadas, tareas de lectura con <code>changed_when: false</code> y condiciones de fallo explícitas.</p>
+<p>Cada proyecto contiene alcance, requisitos, entradas, procedimiento, validación y recuperación. Los archivos de ejemplo deben identificarse como tales. Los registros reales se conservan fuera de Git y se publica solo un resumen revisado sin datos sensibles.</p>
+<h2 id="criterios-de-aceptacion">Criterios de aceptación</h2>
+<ul>
+<li>YAML y JSON válidos, sin claves duplicadas.</li>
+<li>Playbooks que pasan <code>--syntax-check</code> con el entorno registrado.</li>
+<li>Pruebas de comportamiento para los validadores y clientes que se modifiquen.</li>
+<li>Referencias locales resolubles y catálogo coherente.</li>
+<li>Ninguna credencial ni declaración de éxito sin evidencia.</li>
+<li>Cambio y reversión delimitados; evitar variables que amplíen el alcance silenciosamente.</li>
+</ul>
+<p>La licencia MIT cubre el código original del repositorio. Cualquier dependencia o material externo conserva su licencia y atribución correspondientes.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

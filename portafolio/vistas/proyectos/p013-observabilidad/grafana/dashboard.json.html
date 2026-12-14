@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>dashboard.json · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p013-observabilidad/grafana/dashboard.json</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>dashboard.json</h1><pre class="codigo-fuente"><code>{
+  &quot;uid&quot;: &quot;p013-linux-laboratorio&quot;,
+  &quot;title&quot;: &quot;P013 · Linux / DEV &amp; QA&quot;,
+  &quot;tags&quot;: [
+    &quot;ANSIBLE&quot;,
+    &quot;P013&quot;,
+    &quot;laboratorio&quot;
+  ],
+  &quot;schemaVersion&quot;: 39,
+  &quot;version&quot;: 1,
+  &quot;timezone&quot;: &quot;browser&quot;,
+  &quot;refresh&quot;: &quot;30s&quot;,
+  &quot;time&quot;: {
+    &quot;from&quot;: &quot;now-1h&quot;,
+    &quot;to&quot;: &quot;now&quot;
+  },
+  &quot;templating&quot;: {
+    &quot;list&quot;: [
+      {
+        &quot;name&quot;: &quot;ambiente&quot;,
+        &quot;type&quot;: &quot;custom&quot;,
+        &quot;query&quot;: &quot;dev,qa&quot;,
+        &quot;current&quot;: {
+          &quot;text&quot;: &quot;dev&quot;,
+          &quot;value&quot;: &quot;dev&quot;
+        },
+        &quot;multi&quot;: false,
+        &quot;includeAll&quot;: false
+      }
+    ]
+  },
+  &quot;panels&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;title&quot;: &quot;Disponibilidad&quot;,
+      &quot;type&quot;: &quot;stat&quot;,
+      &quot;datasource&quot;: {
+        &quot;type&quot;: &quot;prometheus&quot;,
+        &quot;uid&quot;: &quot;prometheus-lab&quot;
+      },
+      &quot;gridPos&quot;: {
+        &quot;x&quot;: 0,
+        &quot;y&quot;: 0,
+        &quot;w&quot;: 12,
+        &quot;h&quot;: 8
+      },
+      &quot;targets&quot;: [
+        {
+          &quot;refId&quot;: &quot;A&quot;,
+          &quot;expr&quot;: &quot;up{job=\&quot;linux-laboratorio\&quot;,ambiente=\&quot;$ambiente\&quot;}&quot;,
+          &quot;legendFormat&quot;: &quot;{{instance}} {{mountpoint}}&quot;
+        }
+      ],
+      &quot;fieldConfig&quot;: {
+        &quot;defaults&quot;: {
+          &quot;unit&quot;: &quot;none&quot;,
+          &quot;color&quot;: {
+            &quot;mode&quot;: &quot;palette-classic&quot;
+          }
+        },
+        &quot;overrides&quot;: []
+      },
+      &quot;options&quot;: {
+        &quot;legend&quot;: {
+          &quot;displayMode&quot;: &quot;list&quot;,
+          &quot;placement&quot;: &quot;bottom&quot;
+        }
+      }
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;title&quot;: &quot;CPU utilizada&quot;,
+      &quot;type&quot;: &quot;timeseries&quot;,
+      &quot;datasource&quot;: {
+        &quot;type&quot;: &quot;prometheus&quot;,
+        &quot;uid&quot;: &quot;prometheus-lab&quot;
+      },
+      &quot;gridPos&quot;: {
+        &quot;x&quot;: 12,
+        &quot;y&quot;: 0,
+        &quot;w&quot;: 12,
+        &quot;h&quot;: 8
+      },
+      &quot;targets&quot;: [
+        {
+          &quot;refId&quot;: &quot;A&quot;,
+          &quot;expr&quot;: &quot;100 - (avg by (instance) (rate(node_cpu_seconds_total{job=\&quot;linux-laboratorio\&quot;,mode=\&quot;idle\&quot;,ambiente=\&quot;$ambiente\&quot;}[5m])) * 100)&quot;,
+          &quot;legendFormat&quot;: &quot;{{instance}} {{mountpoint}}&quot;
+        }
+      ],
+      &quot;fieldConfig&quot;: {
+        &quot;defaults&quot;: {
+          &quot;unit&quot;: &quot;percent&quot;,
+          &quot;color&quot;: {
+            &quot;mode&quot;: &quot;palette-classic&quot;
+          }
+        },
+        &quot;overrides&quot;: []
+      },
+      &quot;options&quot;: {
+        &quot;legend&quot;: {
+          &quot;displayMode&quot;: &quot;list&quot;,
+          &quot;placement&quot;: &quot;bottom&quot;
+        }
+      }
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;title&quot;: &quot;Memoria utilizada&quot;,
+      &quot;type&quot;: &quot;timeseries&quot;,
+      &quot;datasource&quot;: {
+        &quot;type&quot;: &quot;prometheus&quot;,
+        &quot;uid&quot;: &quot;prometheus-lab&quot;
+      },
+      &quot;gridPos&quot;: {
+        &quot;x&quot;: 0,
+        &quot;y&quot;: 8,
+        &quot;w&quot;: 12,
+        &quot;h&quot;: 8
+      },
+      &quot;targets&quot;: [
+        {
+          &quot;refId&quot;: &quot;A&quot;,
+          &quot;expr&quot;: &quot;100 * (1 - node_memory_MemAvailable_bytes{job=\&quot;linux-laboratorio\&quot;,ambiente=\&quot;$ambiente\&quot;} / node_memory_MemTotal_bytes{job=\&quot;linux-laboratorio\&quot;,ambiente=\&quot;$ambiente\&quot;})&quot;,
+          &quot;legendFormat&quot;: &quot;{{instance}} {{mountpoint}}&quot;
+        }
+      ],
+      &quot;fieldConfig&quot;: {
+        &quot;defaults&quot;: {
+          &quot;unit&quot;: &quot;percent&quot;,
+          &quot;color&quot;: {
+            &quot;mode&quot;: &quot;palette-classic&quot;
+          }
+        },
+        &quot;overrides&quot;: []
+      },
+      &quot;options&quot;: {
+        &quot;legend&quot;: {
+          &quot;displayMode&quot;: &quot;list&quot;,
+          &quot;placement&quot;: &quot;bottom&quot;
+        }
+      }
+    },
+    {
+      &quot;id&quot;: 4,
+      &quot;title&quot;: &quot;Disco disponible&quot;,
+      &quot;type&quot;: &quot;timeseries&quot;,
+      &quot;datasource&quot;: {
+        &quot;type&quot;: &quot;prometheus&quot;,
+        &quot;uid&quot;: &quot;prometheus-lab&quot;
+      },
+      &quot;gridPos&quot;: {
+        &quot;x&quot;: 12,
+        &quot;y&quot;: 8,
+        &quot;w&quot;: 12,
+        &quot;h&quot;: 8
+      },
+      &quot;targets&quot;: [
+        {
+          &quot;refId&quot;: &quot;A&quot;,
+          &quot;expr&quot;: &quot;100 * node_filesystem_avail_bytes{job=\&quot;linux-laboratorio\&quot;,ambiente=\&quot;$ambiente\&quot;,fstype!~\&quot;tmpfs|overlay|squashfs\&quot;} / node_filesystem_size_bytes{job=\&quot;linux-laboratorio\&quot;,ambiente=\&quot;$ambiente\&quot;,fstype!~\&quot;tmpfs|overlay|squashfs\&quot;}&quot;,
+          &quot;legendFormat&quot;: &quot;{{instance}} {{mountpoint}}&quot;
+        }
+      ],
+      &quot;fieldConfig&quot;: {
+        &quot;defaults&quot;: {
+          &quot;unit&quot;: &quot;percent&quot;,
+          &quot;color&quot;: {
+            &quot;mode&quot;: &quot;palette-classic&quot;
+          }
+        },
+        &quot;overrides&quot;: []
+      },
+      &quot;options&quot;: {
+        &quot;legend&quot;: {
+          &quot;displayMode&quot;: &quot;list&quot;,
+          &quot;placement&quot;: &quot;bottom&quot;
+        }
+      }
+    }
+  ]
+}
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

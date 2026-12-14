@@ -1,0 +1,6 @@
+---
+autorizar_cambios: false
+p002_estado: present
+p002_ambiente: dev
+p002_identificador_activo: linux-lab-001
+p002_responsable: Equipo de laboratorio

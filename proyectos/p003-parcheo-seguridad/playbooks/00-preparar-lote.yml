@@ -1,0 +1,55 @@
+---
+- name: P003 | Resolver y empaquetar parches sin instalarlos
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  serial: 1
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar alcance
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Exigir preparación en un único DEV y repos explícitos
+      ansible.builtin.assert:
+        that:
+          - ambiente == 'dev'
+          - ansible_play_hosts_all | length == 1
+          - autorizar_preparacion is boolean
+          - autorizar_preparacion
+          - p003_lote_id | default('') is match('^P003-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$')
+          - p003_repos is defined
+          - p003_repos is sequence and p003_repos is not string
+          - p003_repos | length > 0
+          - p003_lote_archivo == '/var/lib/p003/artefactos/' ~ p003_lote_id ~ '.tar.gz'
+          - not ansible_check_mode
+        fail_msg: "Prepare en un único DEV con repos aprobados y un identificador de lote nuevo."
+
+    - name: Verificar salud previa a la preparación
+      ansible.builtin.import_tasks: tareas/salud.yml
+  tasks:
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Crear almacenamiento privado para artefactos
+      ansible.builtin.file:
+        path: /var/lib/p003/artefactos
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Preparar el lote de seguridad
+      ansible.builtin.command:
+        cmd: >-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py preparar
+          --lote {{ p003_lote_id | quote }}
+          --repos {{ (p003_repos | join(',')) | quote }}
+          --salida {{ p003_lote_archivo | quote }}
+      register: p003_preparacion
+      changed_when: p003_preparacion.rc == 0
+
+    - name: Registrar identidad del artefacto
+      ansible.builtin.debug:
+        msg: "{{ p003_preparacion.stdout | from_json }}"

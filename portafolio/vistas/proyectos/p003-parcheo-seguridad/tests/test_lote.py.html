@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>test_lote.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/tests/test_lote.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>test_lote.py</h1><pre class="codigo-fuente"><code>&quot;&quot;&quot;Pruebas offline con RPM sintéticos; nunca consultan repos ni modifican RPMDB.&quot;&quot;&quot;
+
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tarfile
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, patch
+
+
+RUTA = Path(__file__).resolve().parents[1] / &quot;herramientas&quot; / &quot;lote.py&quot;
+SPEC = importlib.util.spec_from_file_location(&quot;p003_lote&quot;, RUTA)
+lote = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(lote)
+RPM_SINTETICO = b&quot;CONTENIDO SINTETICO DE PRUEBA; NO ES UN RPM INSTALABLE\n&quot;
+ANTES = [&quot;demo-0:1.0-1.el10.x86_64&quot;, &quot;kernel-core-0:6.12.0-1.el10.x86_64&quot;]
+NUEVO = &quot;demo-0:1.1-1.el10.x86_64&quot;
+
+
+def manifiesto_ejemplo():
+    return {
+        &quot;esquema&quot;: 1,
+        &quot;proyecto&quot;: &quot;P003&quot;,
+        &quot;lote&quot;: &quot;P003-PRUEBA&quot;,
+        &quot;creado_utc&quot;: &quot;2026-12-14T00:00:00+00:00&quot;,
+        &quot;plataforma&quot;: {&quot;id&quot;: &quot;rocky&quot;, &quot;version&quot;: &quot;10.2&quot;, &quot;arquitectura&quot;: &quot;x86_64&quot;},
+        &quot;repositorios&quot;: [&quot;appstream&quot;, &quot;baseos&quot;],
+        &quot;politica&quot;: copy.deepcopy(lote.POLITICA),
+        &quot;linea_base&quot;: {&quot;paquetes&quot;: ANTES.copy(), &quot;sha256&quot;: lote.huella_paquetes(ANTES)},
+        &quot;transaccion&quot;: {&quot;instalar&quot;: [NUEVO], &quot;retirar&quot;: [ANTES[0]]},
+        &quot;archivos&quot;: [{
+            &quot;ruta&quot;: &quot;rpms/0000-demo-1.1-1.el10.x86_64.rpm&quot;, &quot;nevra&quot;: NUEVO,
+            &quot;sha256&quot;: hashlib.sha256(RPM_SINTETICO).hexdigest(), &quot;bytes&quot;: len(RPM_SINTETICO),
+            &quot;repositorio&quot;: &quot;baseos&quot;,
+        }],
+    }
+
+
+def crear_fixture(carpeta, manifiesto=None, contenido=RPM_SINTETICO, extra=None):
+    ruta = Path(carpeta) / &quot;lote.tar.gz&quot;
+    manifiesto = manifiesto if manifiesto is not None else manifiesto_ejemplo()
+    with tarfile.open(ruta, &quot;w:gz&quot;) as tar:
+        archivos = {&quot;manifiesto.json&quot;: json.dumps(manifiesto).encode(), &quot;rpms/0000-demo-1.1-1.el10.x86_64.rpm&quot;: contenido}
+        if extra:
+            archivos.update(extra)
+        for nombre, datos in archivos.items():
+            info = tarfile.TarInfo(nombre)
+            info.size = len(datos)
+            tar.addfile(info, io.BytesIO(datos))
+    return ruta, lote.sha_archivo(ruta)
+
+
+def argumentos(**cambios):
+    valores = {
+        &quot;autorizar&quot;: True, &quot;ambiente&quot;: &quot;dev&quot;, &quot;cambio&quot;: &quot;CHG-PRUEBA&quot;,
+        &quot;revision&quot;: &quot;a&quot; * 40, &quot;snapshot&quot;: &quot;110:p003-base-prueba&quot;, &quot;aprobacion_dev&quot;: &quot;&quot;,
+        &quot;archivo&quot;: &quot;/inexistente/lote.tar.gz&quot;, &quot;sha256&quot;: &quot;b&quot; * 64, &quot;lote&quot;: &quot;P003-PRUEBA&quot;,
+    }
+    valores.update(cambios)
+    return argparse.Namespace(**valores)
+
+
+class PruebasManifiesto(unittest.TestCase):
+    def test_manifiesto_valido_y_resultado_exacto(self):
+        m = lote.validar_manifiesto(manifiesto_ejemplo())
+        self.assertEqual(lote.paquetes_esperados(m), sorted([NUEVO, ANTES[1]]))
+
+    def test_no_confundir_booleano_con_version_de_esquema(self):
+        m = manifiesto_ejemplo()
+        m[&quot;esquema&quot;] = True
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_politica_rechaza_desactivar_firma(self):
+        m = manifiesto_ejemplo()
+        m[&quot;politica&quot;][&quot;gpgcheck&quot;] = False
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_politica_rechaza_enteros_como_booleanos(self):
+        m = manifiesto_ejemplo()
+        m[&quot;politica&quot;][&quot;gpgcheck&quot;] = 1
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_rechaza_nevra_duplicada(self):
+        m = manifiesto_ejemplo()
+        m[&quot;transaccion&quot;][&quot;instalar&quot;].append(NUEVO)
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_rechaza_transaccion_incompleta(self):
+        m = manifiesto_ejemplo()
+        m[&quot;archivos&quot;] = []
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_rechaza_borrado_fuera_de_linea_base(self):
+        m = manifiesto_ejemplo()
+        m[&quot;transaccion&quot;][&quot;retirar&quot;] = [&quot;inexistente-0:1.0-1.el10.x86_64&quot;]
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_rechaza_linea_base_alterada(self):
+        m = manifiesto_ejemplo()
+        m[&quot;linea_base&quot;][&quot;sha256&quot;] = &quot;0&quot; * 64
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_manifiesto(m)
+
+    def test_json_duplicado_no_es_ambiguo(self):
+        with self.assertRaises(lote.ErrorLote):
+            lote.leer_json(b&#x27;{&quot;esquema&quot;: 1, &quot;esquema&quot;: 2}&#x27;)
+
+    def test_baseline_solo_admite_base_o_convergencia_exacta(self):
+        m = manifiesto_ejemplo()
+        self.assertEqual(lote.estado_baseline(m, ANTES), &quot;linea_base&quot;)
+        self.assertEqual(lote.estado_baseline(m, lote.paquetes_esperados(m)), &quot;aplicado&quot;)
+        with self.assertRaises(lote.ErrorLote):
+            lote.estado_baseline(m, sorted(ANTES + [&quot;adicional-0:1-1.noarch&quot;]))
+
+
+class PruebasArchivo(unittest.TestCase):
+    def test_lote_integro(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta)
+            self.assertEqual(lote.verificar_archivo(ruta, sha, &quot;P003-PRUEBA&quot;)[&quot;lote&quot;], &quot;P003-PRUEBA&quot;)
+
+    def test_hash_aprobado_incorrecto(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, _ = crear_fixture(carpeta)
+            with self.assertRaises(lote.ErrorLote):
+                lote.verificar_archivo(ruta, &quot;0&quot; * 64)
+
+    def test_identificador_diferente(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta)
+            with self.assertRaises(lote.ErrorLote):
+                lote.verificar_archivo(ruta, sha, &quot;P003-OTRO&quot;)
+
+    def test_rpm_alterado_aun_con_hash_externo_actualizado(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta, contenido=b&quot;X&quot; * len(RPM_SINTETICO))
+            with self.assertRaises(lote.ErrorLote):
+                lote.verificar_archivo(ruta, sha)
+
+    def test_archivo_adicional_y_path_traversal(self):
+        for nombre in (&quot;extra.txt&quot;, &quot;../../escape.rpm&quot;, &quot;/tmp/escape.rpm&quot;):
+            with self.subTest(nombre=nombre), tempfile.TemporaryDirectory() as carpeta:
+                ruta, sha = crear_fixture(carpeta, extra={nombre: b&quot;no permitido&quot;})
+                with self.assertRaises(lote.ErrorLote):
+                    lote.verificar_archivo(ruta, sha)
+
+    def test_enlace_simbolico_rechazado(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / &quot;malicioso.tar.gz&quot;
+            with tarfile.open(ruta, &quot;w:gz&quot;) as tar:
+                info = tarfile.TarInfo(&quot;manifiesto.json&quot;)
+                info.type = tarfile.SYMTYPE
+                info.linkname = &quot;/etc/passwd&quot;
+                tar.addfile(info)
+            with self.assertRaises(lote.ErrorLote):
+                lote.verificar_archivo(ruta, lote.sha_archivo(ruta))
+
+    def test_extraccion_conserva_bytes_verificados(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta)
+            m = lote.verificar_archivo(ruta, sha)
+            destino = Path(carpeta) / &quot;salida&quot;
+            destino.mkdir()
+            lote.extraer_archivo(ruta, destino, m)
+            self.assertEqual((destino / m[&quot;archivos&quot;][0][&quot;ruta&quot;]).read_bytes(), RPM_SINTETICO)
+
+
+class PruebasGuardas(unittest.TestCase):
+    def test_sin_autorizacion_no_consulta_sistema(self):
+        with patch.object(lote, &quot;rpm_instalados&quot;) as consulta:
+            with self.assertRaises(lote.ErrorLote):
+                lote.aplicar(argumentos(autorizar=False))
+            consulta.assert_not_called()
+
+    def test_cadena_true_no_es_autorizacion(self):
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_autorizacion(argumentos(autorizar=&quot;true&quot;))
+
+    def test_qa_requiere_aprobacion_dev(self):
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_autorizacion(argumentos(ambiente=&quot;qa&quot;))
+        lote.validar_autorizacion(argumentos(ambiente=&quot;qa&quot;, aprobacion_dev=&quot;CHG-PRUEBA:DEV:APROBADO&quot;))
+
+    def test_rechaza_produccion_y_revision_movil(self):
+        for valores in ({&quot;ambiente&quot;: &quot;prod&quot;}, {&quot;revision&quot;: &quot;main&quot;}, {&quot;snapshot&quot;: &quot;ninguno&quot;}):
+            with self.subTest(valores=valores), self.assertRaises(lote.ErrorLote):
+                lote.validar_autorizacion(argumentos(**valores))
+
+    def test_firma_fallida_detiene_el_proceso(self):
+        class Paquete:
+            name, epoch, version, release, arch = &quot;demo&quot;, 0, &quot;1.1&quot;, &quot;1.el10&quot;, &quot;x86_64&quot;
+
+        class Base:
+            @staticmethod
+            def package_signature_check(paquete):
+                return 2, &quot;Firma sintética inválida&quot;
+
+        with self.assertRaises(lote.ErrorLote):
+            lote.verificar_firmas(Base(), [Paquete()])
+
+    def test_lote_ya_aplicado_no_abre_dnf(self):
+        m = manifiesto_ejemplo()
+        with patch.object(lote, &quot;exigir_root&quot;), patch.object(lote, &quot;proteger_artefacto&quot;), patch.object(lote, &quot;verificar_archivo&quot;, return_value=m), patch.object(lote, &quot;rpm_instalados&quot;, return_value=lote.paquetes_esperados(m)), patch.object(lote, &quot;nueva_base&quot;) as dnf:
+            resultado = lote.aplicar(argumentos())
+        self.assertFalse(resultado[&quot;cambiado&quot;])
+        self.assertEqual(resultado[&quot;revision&quot;], &quot;a&quot; * 40)
+        self.assertEqual(resultado[&quot;ambiente&quot;], &quot;dev&quot;)
+        self.assertEqual(resultado[&quot;cambio&quot;], &quot;CHG-PRUEBA&quot;)
+        dnf.assert_not_called()
+
+    def test_drift_detiene_antes_de_resolver(self):
+        m = manifiesto_ejemplo()
+        with patch.object(lote, &quot;exigir_root&quot;), patch.object(lote, &quot;proteger_artefacto&quot;), patch.object(lote, &quot;verificar_archivo&quot;, return_value=m), patch.object(lote, &quot;rpm_instalados&quot;, return_value=[&quot;ajeno-0:1-1.noarch&quot;]), patch.object(lote, &quot;nueva_base&quot;) as dnf:
+            with self.assertRaises(lote.ErrorLote):
+                lote.aplicar(argumentos())
+        dnf.assert_not_called()
+
+    def test_resolucion_distinta_no_ejecuta_y_no_carga_repos(self):
+        m = manifiesto_ejemplo()
+        paquete = SimpleNamespace(name=&quot;demo&quot;, epoch=0, version=&quot;1.1&quot;, release=&quot;1.el10&quot;, arch=&quot;x86_64&quot;)
+        base = MagicMock()
+        base.__enter__.return_value = base
+        base.add_remote_rpms.return_value = [paquete]
+        base.package_signature_check.return_value = (0, &quot;&quot;)
+        base.resolve.return_value = True
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta)
+            with patch.object(lote, &quot;exigir_root&quot;), patch.object(lote, &quot;proteger_artefacto&quot;), patch.object(lote, &quot;plataforma_actual&quot;, return_value=m[&quot;plataforma&quot;]), patch.object(lote, &quot;rpm_instalados&quot;, return_value=ANTES), patch.object(lote, &quot;nueva_base&quot;, return_value=base), patch.object(lote, &quot;transaccion_resuelta&quot;, return_value={&quot;instalar&quot;: [NUEVO], &quot;retirar&quot;: []}), patch.object(lote.shutil, &quot;disk_usage&quot;, return_value=SimpleNamespace(free=100 * 1024**3)):
+                with self.assertRaises(lote.ErrorLote):
+                    lote.aplicar(argumentos(archivo=str(ruta), sha256=sha))
+        base.fill_sack.assert_called_once_with(load_system_repo=True, load_available_repos=False)
+        base.read_all_repos.assert_not_called()
+        base.resolve.assert_called_once_with(allow_erasing=False)
+        base.do_transaction.assert_not_called()
+
+    def test_cambio_concurrente_rpmdb_detiene_antes_de_transaccion(self):
+        m = manifiesto_ejemplo()
+        paquete = SimpleNamespace(name=&quot;demo&quot;, epoch=0, version=&quot;1.1&quot;, release=&quot;1.el10&quot;, arch=&quot;x86_64&quot;)
+        base = MagicMock()
+        base.__enter__.return_value = base
+        base.add_remote_rpms.return_value = [paquete]
+        base.package_signature_check.return_value = (0, &quot;&quot;)
+        base.resolve.return_value = True
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta)
+            with patch.object(lote, &quot;exigir_root&quot;), patch.object(lote, &quot;proteger_artefacto&quot;), patch.object(lote, &quot;plataforma_actual&quot;, return_value=m[&quot;plataforma&quot;]), patch.object(lote, &quot;rpm_instalados&quot;, side_effect=[ANTES, [&quot;ajeno-0:1-1.noarch&quot;]]), patch.object(lote, &quot;nueva_base&quot;, return_value=base), patch.object(lote, &quot;transaccion_resuelta&quot;, return_value=m[&quot;transaccion&quot;]), patch.object(lote.shutil, &quot;disk_usage&quot;, return_value=SimpleNamespace(free=100 * 1024**3)):
+                with self.assertRaises(lote.ErrorLote):
+                    lote.aplicar(argumentos(archivo=str(ruta), sha256=sha))
+        base.do_transaction.assert_not_called()
+
+
+if __name__ == &quot;__main__&quot;:
+    unittest.main()
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

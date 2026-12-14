@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>evaluar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p008-auditoria-cumplimiento/playbooks/evaluar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>evaluar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P008 | Evaluar cumplimiento sin remediar el destino
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Validar autorización de evaluación y parámetros
+      ansible.builtin.assert:
+        that:
+          - autorizar_evaluacion is boolean
+          - autorizar_evaluacion
+          - not ansible_check_mode
+          - inventory_hostname is match(&#x27;^[A-Za-z0-9_.-]{1,128}$&#x27;)
+          - p008_evaluacion_id is match(&#x27;^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$&#x27;)
+          - p008_datastream is match(&#x27;^/[^\x00]+[.]xml$&#x27;)
+          - p008_sha256_datastream is match(&#x27;^[a-f0-9]{64}$&#x27;)
+          - p008_perfil is match(&#x27;^[A-Za-z0-9_.-]+$&#x27;)
+        fail_msg: Se requiere evaluación autorizada, un datastream aprobado y ejecución normal; no se remedia configuración.
+
+    - name: Consultar versión del escáner instalado
+      ansible.builtin.command:
+        argv: [oscap, --version]
+      register: p008_version
+      changed_when: false
+
+    - name: Verificar archivo de contenido
+      ansible.builtin.stat:
+        path: &quot;{{ p008_datastream }}&quot;
+        follow: false
+        checksum_algorithm: sha256
+      register: p008_contenido
+
+    - name: Exigir contenido regular con SHA256 aprobado
+      ansible.builtin.assert:
+        that:
+          - p008_contenido.stat.isreg | default(false)
+          - not p008_contenido.stat.islnk | default(false)
+          - p008_contenido.stat.checksum | default(&#x27;&#x27;) == p008_sha256_datastream
+        fail_msg: El datastream no existe o su SHA256 no coincide con el contenido aprobado.
+
+    - name: Consultar perfiles disponibles
+      ansible.builtin.command:
+        argv: [oscap, info, &quot;{{ p008_datastream }}&quot;]
+      register: p008_info
+      changed_when: false
+
+    - name: Exigir perfil disponible en el datastream
+      ansible.builtin.assert:
+        that:
+          - p008_perfil in p008_info.stdout
+        fail_msg: El perfil solicitado no aparece en el datastream seleccionado.
+
+    - name: Comprobar que la evaluación no sobrescribirá evidencias
+      ansible.builtin.stat:
+        path: &quot;/var/tmp/ansible-p008-{{ p008_evaluacion_id }}&quot;
+      register: p008_ruta_previa
+
+    - name: Exigir un identificador de evaluación nuevo
+      ansible.builtin.assert:
+        that:
+          - not p008_ruta_previa.stat.exists
+
+    - name: Crear directorio protegido de resultados
+      ansible.builtin.file:
+        path: &quot;/var/tmp/ansible-p008-{{ p008_evaluacion_id }}&quot;
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0700&#x27;
+
+    - name: Ejecutar evaluación XCCDF sin remediación
+      ansible.builtin.command:
+        argv:
+          - oscap
+          - xccdf
+          - eval
+          - --profile
+          - &quot;{{ p008_perfil }}&quot;
+          - --results
+          - &quot;/var/tmp/ansible-p008-{{ p008_evaluacion_id }}/resultados.xml&quot;
+          - --report
+          - &quot;/var/tmp/ansible-p008-{{ p008_evaluacion_id }}/informe.html&quot;
+          - &quot;{{ p008_datastream }}&quot;
+      register: p008_evaluacion
+      changed_when: true
+      failed_when: p008_evaluacion.rc not in [0, 2]
+
+    - name: Restringir permisos de los resultados
+      ansible.builtin.file:
+        path: &quot;/var/tmp/ansible-p008-{{ p008_evaluacion_id }}/{{ item }}&quot;
+        owner: root
+        group: root
+        mode: &#x27;0600&#x27;
+      loop: [resultados.xml, informe.html]
+
+    - name: Preparar directorio privado de evidencias en el ejecutor
+      ansible.builtin.file:
+        path: &quot;{{ p008_salida_local }}/{{ inventory_hostname }}/{{ p008_evaluacion_id }}&quot;
+        state: directory
+        mode: &#x27;0700&#x27;
+      delegate_to: localhost
+      become: false
+
+    - name: Recuperar resultados de la evaluación
+      ansible.builtin.fetch:
+        src: &quot;/var/tmp/ansible-p008-{{ p008_evaluacion_id }}/{{ item }}&quot;
+        dest: &quot;{{ p008_salida_local }}/{{ inventory_hostname }}/{{ p008_evaluacion_id }}/{{ item }}&quot;
+        flat: true
+        fail_on_missing: true
+      loop: [resultados.xml, informe.html]
+
+    - name: Restringir evidencias recuperadas
+      ansible.builtin.file:
+        path: &quot;{{ p008_salida_local }}/{{ inventory_hostname }}/{{ p008_evaluacion_id }}/{{ item }}&quot;
+        mode: &#x27;0600&#x27;
+      loop: [resultados.xml, informe.html]
+      delegate_to: localhost
+      become: false
+
+    - name: Registrar contexto reproducible de evaluación
+      ansible.builtin.copy:
+        dest: &quot;{{ p008_salida_local }}/{{ inventory_hostname }}/{{ p008_evaluacion_id }}/contexto.json&quot;
+        content: &gt;-
+          {{ {&#x27;activo&#x27;: inventory_hostname, &#x27;evaluacion&#x27;: p008_evaluacion_id,
+              &#x27;datastream_sha256&#x27;: p008_sha256_datastream, &#x27;perfil&#x27;: p008_perfil,
+              &#x27;version_oscap&#x27;: p008_version.stdout_lines | first,
+              &#x27;codigo_evaluacion&#x27;: p008_evaluacion.rc,
+              &#x27;remediacion_ejecutada&#x27;: false} | to_nice_json }}
+        mode: &#x27;0600&#x27;
+      delegate_to: localhost
+      become: false
+
+    - name: Publicar resultado técnico de la evaluación
+      ansible.builtin.set_stats:
+        data:
+          p008_evaluacion_id: &quot;{{ p008_evaluacion_id }}&quot;
+          p008_codigo_evaluacion: &quot;{{ p008_evaluacion.rc }}&quot;
+          p008_contiene_resultados_no_satisfactorios: &quot;{{ p008_evaluacion.rc == 2 }}&quot;
+        aggregate: false
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

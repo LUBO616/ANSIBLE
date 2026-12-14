@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>consultar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p009-secretos-vault/playbooks/consultar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>consultar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P009 | Verificar acceso a una versión de secreto KVv2
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files:
+    - ../variables/ejemplo.yml
+  vars:
+    p009_url: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;VAULT_ADDR&#x27;) }}&quot;
+    p009_token: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;VAULT_TOKEN&#x27;) }}&quot;
+    p009_ca: &quot;{{ lookup(&#x27;ansible.builtin.env&#x27;, &#x27;VAULT_CACERT&#x27;) }}&quot;
+  tasks:
+    - name: Validar parámetros públicos de consulta
+      ansible.builtin.assert:
+        that:
+          - p009_url is match(&#x27;^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$&#x27;)
+          - p009_montaje is match(&#x27;^[A-Za-z0-9][A-Za-z0-9_-]*$&#x27;)
+          - p009_ruta is match(&#x27;^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$&#x27;)
+          - p009_version | type_debug == &#x27;int&#x27;
+          - p009_version &gt; 0
+          - p009_campos_requeridos is sequence
+          - p009_campos_requeridos is not string
+          - p009_campos_requeridos | length &gt; 0
+        fail_msg: Se requiere URL HTTPS, ruta KVv2 válida y una versión explícita.
+
+    - name: Exigir token y CA desde la credencial del ejecutor
+      ansible.builtin.assert:
+        that:
+          - p009_token | length &gt; 0
+          - p009_ca | length &gt; 0
+        fail_msg: Faltan las variables de entorno de la credencial Vault.
+      no_log: true
+
+    - name: Consultar políticas del token sin exponerlo
+      ansible.builtin.uri:
+        url: &quot;{{ p009_url }}/v1/auth/token/lookup-self&quot;
+        method: GET
+        headers:
+          X-Vault-Token: &quot;{{ p009_token }}&quot;
+        validate_certs: true
+        ca_path: &quot;{{ p009_ca }}&quot;
+        follow_redirects: none
+        use_proxy: false
+        use_netrc: false
+        status_code: 200
+        return_content: true
+        timeout: 15
+      register: p009_identidad
+      no_log: true
+      check_mode: false
+
+    - name: Impedir uso de token root
+      ansible.builtin.assert:
+        that:
+          - &quot;&#x27;root&#x27; not in p009_identidad.json.data.policies&quot;
+        fail_msg: Este proyecto exige un token de alcance limitado.
+      no_log: true
+
+    - name: Obtener la versión exacta del secreto
+      ansible.builtin.uri:
+        url: &quot;{{ p009_url }}/v1/{{ p009_montaje }}/data/{{ p009_ruta }}?version={{ p009_version }}&quot;
+        method: GET
+        headers:
+          X-Vault-Token: &quot;{{ p009_token }}&quot;
+        validate_certs: true
+        ca_path: &quot;{{ p009_ca }}&quot;
+        follow_redirects: none
+        use_proxy: false
+        use_netrc: false
+        status_code: 200
+        return_content: true
+        timeout: 15
+      register: p009_secreto
+      no_log: true
+      check_mode: false
+
+    - name: Verificar vigencia y esquema sin mostrar valores
+      ansible.builtin.assert:
+        that:
+          - p009_secreto.json.data.metadata.version == p009_version
+          - not p009_secreto.json.data.metadata.destroyed
+          - p009_secreto.json.data.metadata.deletion_time == &#x27;&#x27;
+          - p009_secreto.json.data.data is mapping
+          - p009_campos_requeridos | difference(p009_secreto.json.data.data.keys() | list) | length == 0
+        fail_msg: La versión no está disponible o carece de los campos requeridos.
+      no_log: true
+
+    - name: Comprobar que los campos tienen valores utilizables
+      ansible.builtin.assert:
+        that:
+          - p009_secreto.json.data.data[item] is string
+          - p009_secreto.json.data.data[item] | length &gt; 0
+      loop: &quot;{{ p009_campos_requeridos }}&quot;
+      no_log: true
+
+    - name: Publicar únicamente resultado de validación
+      ansible.builtin.set_stats:
+        data:
+          p009_acceso_validado: true
+          p009_version_validada: &quot;{{ p009_version }}&quot;
+          p009_numero_campos_validados: &quot;{{ p009_campos_requeridos | length }}&quot;
+        aggregate: false
+
+    - name: Retirar respuestas sensibles de las variables del trabajo
+      ansible.builtin.set_fact:
+        p009_secreto: {}
+        p009_identidad: {}
+      no_log: true
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P004 · Detección de desviaciones · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p004-deteccion-desviaciones/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p004-deteccion-de-desviaciones">P004 · Detección de desviaciones</h1>
+<p><strong>Estado:</strong> implementación de referencia; validación de laboratorio pendiente.</p>
+<h2 id="objetivo-y-alcance">Objetivo y alcance</h2>
+<p>Detectar cambios en archivos seleccionados comparando su SHA256, existencia, tipo, propietario, grupo, permisos y destino de enlaces simbólicos contra una referencia aprobada. No se guarda el contenido de esos archivos y no se intenta restaurarlo automáticamente.</p>
+<p>La primera ejecución registra la referencia. Las siguientes comparan el estado actual. Una desviación hace fallar el trabajo después de guardar el informe, salvo que se active explícitamente el modo informativo. Una línea base representa una aprobación administrativa; no demuestra por sí misma que la configuración sea segura.</p>
+<h2 id="entradas-y-requisitos">Entradas y requisitos</h2>
+<p>Se requiere SSH, Python 3 y permiso de lectura de las rutas. <code>become</code> permite calcular sumas en archivos restringidos. Todos los módulos forman parte de Ansible Core.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>p004_rutas</code></td>
+<td>Lista exacta de archivos o enlaces que deben compararse.</td>
+</tr>
+<tr>
+<td><code>p004_directorio_base</code></td>
+<td>Carpeta privada y persistente del ejecutor con las referencias.</td>
+</tr>
+<tr>
+<td><code>p004_directorio_informes</code></td>
+<td>Carpeta privada para informes.</td>
+</tr>
+<tr>
+<td><code>autorizar_linea_base</code></td>
+<td>Autoriza crear una referencia, inicialmente <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>p004_permitir_reemplazo_base</code></td>
+<td>Permite reemplazar una referencia anterior, inicialmente <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>p004_fallar_con_desviaciones</code></td>
+<td>Falla ante diferencias; inicialmente <code>true</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Los ejemplos cubren <code>sshd_config</code>, <code>hosts</code> y <code>dnf.conf</code>. Para SSH con fragmentos <code>sshd_config.d</code>, agregar cada archivo relevante: el checksum del principal no detecta cambios en los incluidos. Los enlaces se evalúan como enlaces; el archivo de destino debe añadirse por separado si también necesita seguimiento.</p>
+<h2 id="ejecucion">Ejecución</h2>
+<p>Desde esta carpeta y con rutas privadas ya definidas en <code>p004.yml</code>:</p>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/registrar-base.yml --limit nodo_dev -e @/ruta/privada/p004.yml -e '{&quot;autorizar_linea_base&quot;: true}'
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/comparar.yml --limit nodo_dev -e @/ruta/privada/p004.yml
+</code></pre>
+<p>El segundo comando no modifica los archivos evaluados. Los cambios de estado corresponden a las evidencias escritas en el ejecutor. Una referencia inexistente, de otro activo o con otra lista de rutas detiene la comparación.</p>
+<h2 id="prueba-de-aceptacion">Prueba de aceptación</h2>
+<ol>
+<li>Registrar la base de un archivo de prueba dentro de una VM desechable.</li>
+<li>Comparar sin modificarlo: cero diferencias.</li>
+<li>Modificar su contenido o sus permisos: el trabajo debe fallar y señalar la propiedad distinta en el JSON.</li>
+<li>Eliminar el archivo: debe registrarse <code>existe: false</code>.</li>
+<li>Restaurar manualmente el archivo de prueba y comprobar que desaparece la desviación.</li>
+<li>Intentar registrar otra base sin aprobación de reemplazo: debe abortar.</li>
+</ol>
+<p>No utilizar una modificación de <code>sshd_config</code> como primera prueba de deriva. Un archivo de laboratorio como <code>/var/tmp/p004-prueba.conf</code> permite ejercitar el flujo sin comprometer el acceso administrativo.</p>
+<h2 id="aap-y-custodia">AAP y custodia</h2>
+<p>Usar dos plantillas: <strong>P004 · Registrar referencia</strong>, con aprobación, y <strong>P004 · Comparar</strong>, programable. El almacenamiento local del Execution Environment no es persistente entre trabajos. Montar de forma controlada un volumen de evidencias o recuperar la referencia desde un repositorio de artefactos privado antes del trabajo. Para la plantilla de comparación, montar la línea base con permisos de solo lectura. No convertir las referencias internas en archivos públicos del repositorio.</p>
+<h2 id="reversion-y-limitaciones">Reversión y limitaciones</h2>
+<p>La detección no requiere reversión del destino. Si una desviación es legítima, aprobar la nueva configuración y archivar la base anterior antes de sustituirla. Si no lo es, remediar mediante un proyecto propietario de esa configuración. El proyecto no vigila cambios en tiempo real y un administrador con privilegios sobre las referencias podría alterarlas; su custodia debe estar separada del nodo evaluado.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/stat_module.html">Ansible: stat y checksum_algorithm</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_filters.html#selecting-from-sets-or-lists-set-theory">Ansible: operaciones sobre listas</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

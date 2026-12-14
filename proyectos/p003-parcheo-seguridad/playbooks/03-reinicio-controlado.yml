@@ -1,0 +1,57 @@
+---
+- name: P003 | Reiniciar tras un lote aplicado y autorizado
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar ambiente
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Validar lote
+      ansible.builtin.import_tasks: tareas/guardas-lote.yml
+
+    - name: Validar cambio
+      ansible.builtin.import_tasks: tareas/guardas-cambio.yml
+
+    - name: Exigir autorización separada de reinicio
+      ansible.builtin.assert:
+        that:
+          - autorizar_reinicio is boolean
+          - autorizar_reinicio
+
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Exigir transacción aplicada antes del reinicio
+      ansible.builtin.command:
+        cmd: >-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py estado
+          --archivo {{ p003_lote_archivo | quote }}
+          --sha256 {{ p003_lote_sha256 | quote }}
+          --lote {{ p003_lote_id | quote }}
+          --requerir-aplicado
+      changed_when: false
+  tasks:
+    - name: Reiniciar el host y esperar recuperación SSH
+      ansible.builtin.reboot:
+        msg: "P003: reinicio autorizado para {{ id_cambio }}"
+        reboot_timeout: 600
+        post_reboot_delay: 20
+        test_command: /usr/bin/true
+
+    - name: Verificar kernel activo tras el arranque
+      ansible.builtin.command:
+        cmd: >-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py estado
+          --archivo {{ p003_lote_archivo | quote }}
+          --sha256 {{ p003_lote_sha256 | quote }}
+          --lote {{ p003_lote_id | quote }}
+          --requerir-aplicado --exigir-kernel-actual
+      changed_when: false
+
+    - name: Verificar salud después del reinicio
+      ansible.builtin.import_tasks: tareas/salud.yml

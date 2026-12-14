@@ -1,0 +1,84 @@
+---
+- name: P001 | Descubrir infraestructura Linux
+  hosts: laboratorio
+  gather_facts: false
+  become: false
+  vars:
+    p001_directorio_salida: "{{ playbook_dir }}/../salidas"
+    p001_incluir_paquetes: false
+  tasks:
+    - name: Validar identificador del activo y selector de paquetes
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^[A-Za-z0-9_.-]{1,128}$')
+          - p001_incluir_paquetes is boolean
+        fail_msg: El identificador debe ser un nombre simple y el selector un booleano YAML.
+
+    - name: Obtener únicamente los hechos requeridos
+      ansible.builtin.setup:
+        gather_subset:
+          - '!all'
+          - '!min'
+          - distribution
+          - platform
+          - kernel
+          - hardware
+          - mounts
+          - default_ipv4
+          - python
+          - virtual
+        gather_timeout: 30
+
+    - name: Obtener estado de los servicios
+      ansible.builtin.service_facts:
+
+    - name: Obtener paquetes instalados cuando se solicita
+      ansible.builtin.package_facts:
+        manager: auto
+      when: p001_incluir_paquetes
+
+    - name: Formar registro del activo
+      ansible.builtin.set_fact:
+        p001_registro:
+          esquema: 1
+          activo: "{{ inventory_hostname }}"
+          ambiente: "{{ ambiente | default('sin_clasificar') }}"
+          sistema:
+            distribucion: "{{ ansible_facts.distribution }}"
+            version: "{{ ansible_facts.distribution_version }}"
+            arquitectura: "{{ ansible_facts.architecture }}"
+            kernel: "{{ ansible_facts.kernel }}"
+            python: "{{ ansible_facts.python.version }}"
+          recursos:
+            memoria_mib: "{{ ansible_facts.memtotal_mb | int }}"
+            procesadores_logicos: "{{ ansible_facts.processor_vcpus | default(0) | int }}"
+            montajes: "{{ ansible_facts.mounts }}"
+          red:
+            ipv4_principal: "{{ ansible_facts.default_ipv4.address | default('no_definida') }}"
+          servicios: "{{ ansible_facts.services }}"
+          paquetes: "{{ ansible_facts.packages | default({}) if p001_incluir_paquetes else {} }}"
+
+    - name: Crear salida privada en el ejecutor
+      ansible.builtin.file:
+        path: "{{ p001_directorio_salida }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Guardar inventario privado por activo
+      ansible.builtin.copy:
+        content: "{{ p001_registro | to_nice_json }}
+"
+        dest: "{{ p001_directorio_salida }}/{{ inventory_hostname }}.json"
+        mode: '0600'
+      delegate_to: localhost
+      become: false
+
+    - name: Publicar resumen del descubrimiento
+      ansible.builtin.set_stats:
+        data:
+          p001_activos_descubiertos: 1
+        per_host: false
+        aggregate: true

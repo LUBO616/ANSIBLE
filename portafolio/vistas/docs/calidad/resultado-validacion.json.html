@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>resultado-validacion.json · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/calidad/resultado-validacion.json</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>resultado-validacion.json</h1><pre class="codigo-fuente"><code>{
+  &quot;edicion&quot;: &quot;2026.12&quot;,
+  &quot;fecha&quot;: &quot;2026-12-14&quot;,
+  &quot;estado&quot;: &quot;verificado_localmente&quot;,
+  &quot;entorno&quot;: {
+    &quot;python&quot;: &quot;3.12.16&quot;,
+    &quot;ansible_core&quot;: &quot;2.16.19&quot;,
+    &quot;ansible_lint&quot;: &quot;24.12.2&quot;
+  },
+  &quot;controles&quot;: [
+    {
+      &quot;control&quot;: &quot;estructura&quot;,
+      &quot;comando&quot;: &quot;python herramientas/validar_repositorio.py&quot;,
+      &quot;codigo_salida&quot;: 0,
+      &quot;resultado&quot;: &quot;aprobado&quot;,
+      &quot;detalle&quot;: {
+        &quot;archivos_verificados&quot;: {
+          &quot;yaml&quot;: 88,
+          &quot;json&quot;: 10,
+          &quot;python&quot;: 22,
+          &quot;markdown&quot;: 51
+        },
+        &quot;errores&quot;: 0
+      }
+    },
+    {
+      &quot;control&quot;: &quot;pruebas_unitarias&quot;,
+      &quot;comando&quot;: &quot;python herramientas/ejecutar_pruebas.py&quot;,
+      &quot;codigo_salida&quot;: 0,
+      &quot;resultado&quot;: &quot;aprobado&quot;,
+      &quot;pruebas_ejecutadas&quot;: 72,
+      &quot;suites&quot;: 8
+    },
+    {
+      &quot;control&quot;: &quot;sintaxis_ansible&quot;,
+      &quot;comando&quot;: &quot;python herramientas/comprobar_sintaxis.py&quot;,
+      &quot;codigo_salida&quot;: 0,
+      &quot;resultado&quot;: &quot;aprobado&quot;,
+      &quot;detalle&quot;: &quot;Sintaxis: 32/32 playbooks correctos&quot;
+    },
+    {
+      &quot;control&quot;: &quot;ansible_lint&quot;,
+      &quot;comando&quot;: &quot;ansible-lint --offline&quot;,
+      &quot;codigo_salida&quot;: 0,
+      &quot;resultado&quot;: &quot;aprobado&quot;,
+      &quot;perfil&quot;: &quot;basic&quot;,
+      &quot;detalle&quot;: &quot;WARNING  Skipped installing collection dependencies due to running in offline mode.\n\nPassed: 0 failure(s), 0 warning(s) on 383 files. Profile &#x27;basic&#x27; was required, but &#x27;production&#x27; profile passed.&quot;
+    },
+    {
+      &quot;control&quot;: &quot;construccion_portal&quot;,
+      &quot;comando&quot;: &quot;python herramientas/construir_portafolio.py&quot;,
+      &quot;codigo_salida&quot;: 0,
+      &quot;resultado&quot;: &quot;aprobado&quot;,
+      &quot;detalle&quot;: &quot;Portal construido: 179 vistas de documentos y código&quot;
+    },
+    {
+      &quot;control&quot;: &quot;enlaces_portal&quot;,
+      &quot;comando&quot;: &quot;python herramientas/validar_portafolio.py&quot;,
+      &quot;codigo_salida&quot;: 0,
+      &quot;resultado&quot;: &quot;aprobado&quot;,
+      &quot;detalle&quot;: &quot;Portal: 180 páginas, 1601 referencias locales, 0 fallos&quot;
+    }
+  ],
+  &quot;pruebas_runtime_locales&quot;: [
+    {
+      &quot;caso&quot;: &quot;p004_capturar&quot;,
+      &quot;rc&quot;: 0,
+      &quot;resultado_esperado&quot;: true,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p004_sin_deriva&quot;,
+      &quot;rc&quot;: 0,
+      &quot;resultado_esperado&quot;: true,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p004_con_deriva&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p004_reemplazo_rechazado&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p002_sin_autorizacion&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p005_sin_autorizacion&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p007_sin_autorizacion&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p010_sin_autorizacion&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    },
+    {
+      &quot;caso&quot;: &quot;p010_autorizacion_texto_rechazada&quot;,
+      &quot;rc&quot;: 2,
+      &quot;resultado_esperado&quot;: false,
+      &quot;validado&quot;: true
+    }
+  ],
+  &quot;interfaz&quot;: {
+    &quot;tarjetas&quot;: 20,
+    &quot;filtro_seguridad&quot;: 5,
+    &quot;busqueda_p003&quot;: 1,
+    &quot;estado_vacio&quot;: 1,
+    &quot;animacion_pausada&quot;: true,
+    &quot;ancho_movil&quot;: {
+      &quot;viewport&quot;: 390,
+      &quot;contenido&quot;: 390
+    },
+    &quot;movimiento_reducido&quot;: true,
+    &quot;errores_js&quot;: [],
+    &quot;navegador&quot;: &quot;133.0.6943.0&quot;
+  },
+  &quot;alcance&quot;: &quot;Verificación del código y ejecuciones aisladas locales. Sin conexión a las VMs ni aplicación de parches.&quot;,
+  &quot;pendiente&quot;: &quot;Transacción DNF4 con RPM reales y ejecución de extremo a extremo con AAP, Vault, Proxmox, Concert y observabilidad.&quot;
+}
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

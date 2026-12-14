@@ -1,0 +1,18 @@
+{
+  "esquema": 1,
+  "id_aprobacion": "APROB-P003-001",
+  "id_cambio": "LAB-P003-001",
+  "aprobador": "",
+  "revision": "",
+  "lote_id": "P003-laboratorio",
+  "lote_sha256": "",
+  "job_dev_aplicar": 1,
+  "job_dev_postcheck": 2,
+  "inventario_dev": 1,
+  "plantilla_qa": 2,
+  "inventario_qa": 2,
+  "proyecto": 1,
+  "emitida": 0,
+  "vigente_hasta": 0,
+  "evidencia_observabilidad": ""
+}

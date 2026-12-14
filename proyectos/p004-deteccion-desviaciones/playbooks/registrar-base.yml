@@ -1,0 +1,49 @@
+---
+- name: P004 | Registrar línea base autorizada
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Exigir aprobación de la línea base
+      ansible.builtin.assert:
+        that:
+          - autorizar_linea_base is boolean
+          - autorizar_linea_base
+          - p004_permitir_reemplazo_base is boolean
+        fail_msg: La línea base exige autorizar_linea_base=true de tipo booleano.
+
+    - name: Consultar archivos de referencia
+      ansible.builtin.import_tasks: tareas/capturar.yml
+
+    - name: Revisar si existe una referencia anterior
+      ansible.builtin.stat:
+        path: "{{ p004_directorio_base }}/{{ inventory_hostname }}.json"
+      register: p004_base_existente
+      delegate_to: localhost
+      become: false
+
+    - name: Proteger una referencia ya registrada
+      ansible.builtin.assert:
+        that:
+          - not p004_base_existente.stat.exists or p004_permitir_reemplazo_base
+        fail_msg: Ya hay una línea base. Su reemplazo requiere aprobación independiente.
+
+    - name: Crear directorio privado de línea base
+      ansible.builtin.file:
+        path: "{{ p004_directorio_base }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Guardar referencia aprobada
+      ansible.builtin.copy:
+        dest: "{{ p004_directorio_base }}/{{ inventory_hostname }}.json"
+        content: "{{ {'esquema': 1, 'activo': inventory_hostname, 'archivos': p004_actual} | to_nice_json }}
+"
+        mode: '0600'
+      delegate_to: localhost
+      become: false

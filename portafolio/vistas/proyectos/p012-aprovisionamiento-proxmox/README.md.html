@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P012 · Aprovisionamiento Proxmox · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p012-aprovisionamiento-proxmox/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p012-aprovisionamiento-proxmox">P012 · Aprovisionamiento Proxmox</h1>
+<p>Clonación completa de una plantilla QEMU a un VMID explícito. La operación crea una VM apagada, con arranque automático deshabilitado y protección contra eliminación.</p>
+<p><strong>Estado:</strong> implementación de referencia; validación con la API y permisos del laboratorio pendiente.</p>
+<h2 id="contrato-operativo">Contrato operativo</h2>
+<p>La plantilla debe estar marcada como template y preparada para generar identidad nueva: hostname, machine-id, claves SSH e IP. Se excluyen los IDs permanentes 100–103 y los nodos 110–111. El VMID destino debe ser libre en todo el clúster; no se reutiliza ni se elimina una VM existente.</p>
+<p>El token API requiere permisos de auditoría, clonación del origen, asignación de la VM destino y asignación de espacio en el storage elegido. Las ACL y la separación de privilegios del token se validan con la versión del nodo. Usar una cuenta dedicada; no entregar credenciales root.</p>
+<h2 id="ejecucion">Ejecución</h2>
+<p>Variables en variables.example.yml. Guardar una copia privada y ajustar nodo, storage, plantilla y VMID. La CA de Proxmox debe estar incorporada al trust store del runtime; si se usa una IP, debe estar incluida en el SAN del certificado.</p>
+<pre><code class="language-bash">read -r -p 'ID del token (usuario@realm!nombre): ' PVE_TOKEN_ID
+read -r -s -p 'Secreto del token: ' PVE_TOKEN_SECRET
+export PVE_TOKEN_ID PVE_TOKEN_SECRET
+ansible-playbook playbooks/clonar.yml -e @/ruta/privada/proxmox.yml -e '{&quot;autorizar_cambios&quot;:true}'
+unset PVE_TOKEN_SECRET PVE_TOKEN_ID
+</code></pre>
+<p>En AAP, una credencial personalizada inyecta PVE_TOKEN_ID y PVE_TOKEN_SECRET al entorno del EE. Esta plantilla usa localhost y no necesita acceso SSH al hipervisor. No ejecutar en modo check: las consultas y la clonación constituyen una operación explícita con verificaciones secuenciales.</p>
+<h2 id="verificacion-y-fallos">Verificación y fallos</h2>
+<p>El playbook comprueba disponibilidad, espera el UPID de la clonación, exige exitstatus OK y confirma que la VM sigue apagada. La comprobación de VMID no es una reserva: una carrera se resuelve por el rechazo del servidor, nunca sobrescribiendo una VM.</p>
+<p>No se repite automáticamente el POST. Si se pierde la respuesta o vence el tiempo de espera, revisar primero la tarea y el VMID en Proxmox. Un reintento ciego podría confundir una operación en curso con un fallo.</p>
+<h2 id="recuperacion">Recuperación</h2>
+<p>Un clon completo es independiente del origen. Ante un problema, mantenerlo apagado y consultar sus discos y tareas. La eliminación no forma parte de este proyecto; requiere identificar el clon concreto y retirar su protección de forma deliberada. No se ejecutan comandos de LVM ni limpieza global.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://pve.proxmox.com/pve-docs/api-viewer/index.html">API Viewer oficial Proxmox VE</a>.</li>
+<li><a href="https://github.com/proxmox/qemu-server/blob/master/src/PVE/API2/Qemu.pm">Implementación oficial de la API QEMU</a>.</li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/uri_module.html">Ansible URI: validación TLS y redirecciones</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P010 · Certificados TLS con clave local y Vault PKI · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p010-certificados-tls/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p010-certificados-tls-con-clave-local-y-vault-pki">P010 · Certificados TLS con clave local y Vault PKI</h1>
+<p><strong>Estado:</strong> implementación de referencia; emisión real e integración con un servicio pendientes de laboratorio.</p>
+<h2 id="objetivo-y-diseno">Objetivo y diseño</h2>
+<p>Emitir un certificado de servidor conservando la clave privada en el destino. OpenSSL genera la clave RSA de 3072 bits y la solicitud CSR; únicamente la CSR viaja a Vault. El rol PKI firma la solicitud y el playbook verifica cadena, nombre DNS, vigencia y correspondencia entre la clave y el certificado.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+  participant E as Ejecutor AAP
+  participant N as Nodo destino
+  participant V as Vault PKI
+  E-&gt;&gt;V: AppRole y rol de firma
+  E-&gt;&gt;N: Generar clave local y CSR
+  N--&gt;&gt;E: CSR pública
+  E-&gt;&gt;V: Firmar CSR con TTL acotado
+  V--&gt;&gt;E: Certificado y cadena
+  E-&gt;&gt;N: Guardar y verificar material
+  E-&gt;&gt;V: Revocar sesión temporal
+</code></pre>
+<p>La salida queda en preparación bajo <code>/etc/pki/ansible-lab/&lt;emision_id&gt;/</code>. El proyecto no cambia el certificado activo de una aplicación, no reinicia servicios y no crea una CA automáticamente. El despliegue y retorno del servicio deben ejecutarse en una integración posterior con su propio postcheck.</p>
+<h2 id="requisitos">Requisitos</h2>
+<p>Destino Linux con SSH, sudo, Python 3 y OpenSSL compatible con <code>-addext</code>, <code>-checkhost</code> y <code>-checkend</code>. En Vault deben existir un montaje PKI con emisor válido, el rol de firma y un AppRole con alcance limitado. El ejecutor debe poder verificar por HTTPS la identidad de Vault mediante su CA de transporte.</p>
+<p>Los archivos de <code>vault/</code> contienen ejemplos de política, rol PKI y configuración AppRole para revisión administrativa. No incluyen material secreto ni crean automáticamente esos objetos. Ajustar los dominios autorizados y los nombres de montaje en conjunto. El rol del ejemplo admite únicamente subdominios de <code>lab.example.invalid</code>, rechaza comodines y limita el TTL a 24 horas.</p>
+<p>El rol PKI debe tener <code>generate_lease=false</code>: así la revocación de la sesión temporal no revoca el certificado mediante un lease asociado. La revocación del certificado por su número de serie sigue siendo una operación administrativa separada.</p>
+<h2 id="entradas">Entradas</h2>
+<table>
+<thead>
+<tr>
+<th>Entrada</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>autorizar_cambios</code></td>
+<td>Booleano obligatorio <code>true</code> para emitir.</td>
+</tr>
+<tr>
+<td><code>p010_emision_id</code></td>
+<td>Identificador nuevo; no se sobrescriben directorios existentes.</td>
+</tr>
+<tr>
+<td><code>p010_nombre_comun</code></td>
+<td>DNS específico del destino; también se incluye como SAN.</td>
+</tr>
+<tr>
+<td><code>p010_montaje</code> / <code>p010_rol</code></td>
+<td>Montaje PKI y rol de firma.</td>
+</tr>
+<tr>
+<td><code>p010_auth_montaje</code></td>
+<td>Ruta del método AppRole.</td>
+</tr>
+<tr>
+<td><code>p010_ttl_horas</code></td>
+<td>Entero entre 2 y 24.</td>
+</tr>
+<tr>
+<td><code>VAULT_ADDR</code> / <code>VAULT_CACERT</code></td>
+<td>Transporte HTTPS y CA PEM accesible en el ejecutor.</td>
+</tr>
+<tr>
+<td><code>VAULT_ROLE_ID</code> / <code>VAULT_SECRET_ID</code></td>
+<td>Credencial AppRole inyectada, nunca incorporada a Git.</td>
+</tr>
+</tbody>
+</table>
+<p>El playbook exige exactamente un destino por trabajo. La configuración de ejemplo usa SecretID de un solo uso; un segundo trabajo necesita un SecretID nuevo. Es necesario dimensionar su TTL para el momento real de ejecución.</p>
+<h2 id="ejecucion">Ejecución</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/emitir.yml --limit web_dev -e @/ruta/privada/p010.yml -e '{&quot;autorizar_cambios&quot;: true}'
+</code></pre>
+<p>No admite <code>--check</code>: autenticar y emitir son operaciones reales. Las validaciones de parámetros, aprobación, OpenSSL e identificador preceden a la emisión. La clave se genera con umask <code>077</code> y se mantiene con permisos <code>0600</code>; el directorio completo es <code>0700</code>. No se copia la clave al ejecutor.</p>
+<h2 id="evidencia-y-validacion">Evidencia y validación</h2>
+<p>El manifiesto registra el activo, identificador de emisión, DNS, serial, huella SHA256 y fechas. Los criterios son: cadena verificable, SAN correspondiente, al menos una hora de vigencia restante, parte pública coincidente con la clave local y cierre de la sesión temporal de Vault. Se exige un token AppRole con duración máxima de una hora y sin política root.</p>
+<p>El transporte hacia Vault y la cadena del certificado emitido son relaciones de confianza distintas. <code>VAULT_CACERT</code> valida la API; <code>cadena.pem</code> verifica el certificado del servicio. La clave privada y el SecretID no forman parte de la evidencia pública.</p>
+<h2 id="aap">AAP</h2>
+<p>Crear el tipo personalizado de <code>aap/tipo-credencial.yml</code>, una credencial AppRole de corta duración y una credencial de máquina del destino. Vincular ambas a la plantilla. Mantener revisión SCM fija y aprobación previa. La definición del tipo se carga como configuración de credenciales, no como playbook. Restringir ejecución a un host e inyectar una credencial nueva para cada emisión.</p>
+<h2 id="reversion-y-fallas-parciales">Reversión y fallas parciales</h2>
+<p>Si falla una verificación, el certificado no se activa en ningún servicio y los archivos se conservan para análisis. La sesión de Vault se revoca en un bloque <code>always</code> si la autenticación alcanzó a devolver un token. Un fallo de comunicación durante esa revocación hace fallar el trabajo; el TTL limita la vida del token restante.</p>
+<p>Una firma puede completarse en Vault aunque se pierda la respuesta. Antes de repetir, revisar la auditoría y la lista de certificados del rol con la identidad administrativa autorizada. No asumir que una repetición sea idempotente. Para retirar un certificado emitido, revocarlo por serial según la política PKI, actualizar CRL/OCSP según corresponda y destruir la clave únicamente después de verificar que ningún servicio la utiliza.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/vault/api-docs/secret/pki">HashiCorp: firma de CSR, roles y leases PKI</a>.</li>
+<li><a href="https://developer.hashicorp.com/vault/api-docs/auth/approle">HashiCorp: autenticación AppRole</a>.</li>
+<li><a href="https://docs.openssl.org/master/man1/openssl-req/">OpenSSL: req</a>.</li>
+<li><a href="https://docs.openssl.org/master/man1/openssl-x509/">OpenSSL: x509</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

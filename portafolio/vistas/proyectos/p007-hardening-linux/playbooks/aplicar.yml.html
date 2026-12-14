@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>aplicar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p007-hardening-linux/playbooks/aplicar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>aplicar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P007 | Aplicar endurecimiento acotado del kernel
+  hosts: laboratorio
+  gather_facts: true
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  vars:
+    p007_parametros:
+      - clave: kernel.kptr_restrict
+        valor: &#x27;2&#x27;
+      - clave: kernel.dmesg_restrict
+        valor: &#x27;1&#x27;
+      - clave: fs.protected_hardlinks
+        valor: &#x27;1&#x27;
+      - clave: fs.protected_symlinks
+        valor: &#x27;1&#x27;
+  pre_tasks:
+    - name: Exigir aprobación y un identificador único de cambio
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - p007_cambio_id is match(&#x27;^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$&#x27;)
+          - ansible_facts.os_family == &#x27;RedHat&#x27;
+          - ansible_facts.selinux.status | default(&#x27;&#x27;) == &#x27;enabled&#x27;
+          - ansible_facts.selinux.mode | default(&#x27;&#x27;) == &#x27;enforcing&#x27;
+        fail_msg: El proyecto exige una VM Red Hat compatible, SELinux enforcing y un cambio autorizado.
+
+    - name: Consultar si el identificador de cambio ya fue utilizado
+      ansible.builtin.stat:
+        path: &quot;/var/lib/ansible-lab/p007/{{ p007_cambio_id }}/estado-anterior.json&quot;
+      register: p007_respaldo
+
+    - name: Proteger el estado anterior de un cambio
+      ansible.builtin.assert:
+        that:
+          - not p007_respaldo.stat.exists
+        fail_msg: El cambio ya tiene un respaldo. Usar otra identificación o ejecutar su reversión.
+
+    - name: Consultar valores actuales
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, &quot;{{ item.clave }}&quot;]
+      loop: &quot;{{ p007_parametros }}&quot;
+      register: p007_valores_previos
+      changed_when: false
+      check_mode: false
+
+    - name: Inspeccionar archivo de configuración administrado
+      ansible.builtin.stat:
+        path: /etc/sysctl.d/90-ansible-lab.conf
+        follow: false
+      register: p007_archivo
+
+    - name: Impedir escritura sobre enlaces o archivos especiales
+      ansible.builtin.assert:
+        that:
+          - not p007_archivo.stat.exists or p007_archivo.stat.isreg | default(false)
+          - not p007_archivo.stat.islnk | default(false)
+
+    - name: Capturar contenido anterior
+      ansible.builtin.slurp:
+        src: /etc/sysctl.d/90-ansible-lab.conf
+      register: p007_contenido
+      when: p007_archivo.stat.exists
+      no_log: true
+
+    - name: Formar lista de valores de retorno
+      ansible.builtin.set_fact:
+        p007_anteriores: &quot;{{ p007_anteriores | default([]) + [{&#x27;clave&#x27;: item.item.clave, &#x27;valor&#x27;: item.stdout | trim}] }}&quot;
+      loop: &quot;{{ p007_valores_previos.results }}&quot;
+      loop_control:
+        label: &quot;{{ item.item.clave }}&quot;
+
+    - name: Construir manifiesto de retorno
+      ansible.builtin.set_fact:
+        p007_manifiesto:
+          esquema: 1
+          activo: &quot;{{ inventory_hostname }}&quot;
+          cambio_id: &quot;{{ p007_cambio_id }}&quot;
+          archivo_existia: &quot;{{ p007_archivo.stat.exists }}&quot;
+          contenido_base64: &quot;{{ p007_contenido.content | default(&#x27;&#x27;) }}&quot;
+          uid: &quot;{{ p007_archivo.stat.uid | default(0) }}&quot;
+          gid: &quot;{{ p007_archivo.stat.gid | default(0) }}&quot;
+          modo: &quot;{{ p007_archivo.stat.mode | default(&#x27;0644&#x27;) }}&quot;
+          valores: &quot;{{ p007_anteriores }}&quot;
+      no_log: true
+
+    - name: Validar manifiesto antes de cualquier escritura
+      ansible.builtin.import_tasks: tareas/validar-manifiesto.yml
+
+  tasks:
+    - name: Crear directorio privado del cambio
+      ansible.builtin.file:
+        path: &quot;/var/lib/ansible-lab/p007/{{ p007_cambio_id }}&quot;
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0700&#x27;
+
+    - name: Conservar estado anterior
+      ansible.builtin.copy:
+        content: &quot;{{ p007_manifiesto | to_nice_json }}
+&quot;
+        dest: &quot;/var/lib/ansible-lab/p007/{{ p007_cambio_id }}/estado-anterior.json&quot;
+        owner: root
+        group: root
+        mode: &#x27;0600&#x27;
+        force: false
+      no_log: true
+
+    - name: Aplicar parámetros con retorno ante error
+      block:
+        - name: Escribir configuración de alcance limitado
+          ansible.builtin.copy:
+            dest: /etc/sysctl.d/90-ansible-lab.conf
+            owner: root
+            group: root
+            mode: &#x27;0644&#x27;
+            content: |
+              # ANSIBLE-P007: parametros de proteccion del laboratorio
+              kernel.kptr_restrict = 2
+              kernel.dmesg_restrict = 1
+              fs.protected_hardlinks = 1
+              fs.protected_symlinks = 1
+
+        - name: Aplicar únicamente el archivo del proyecto
+          ansible.builtin.command:
+            argv: [/usr/sbin/sysctl, --load, /etc/sysctl.d/90-ansible-lab.conf]
+          changed_when: true
+          when: not ansible_check_mode
+
+        - name: Consultar valores efectivos tras el cambio
+          ansible.builtin.command:
+            argv: [/usr/sbin/sysctl, -n, &quot;{{ item.clave }}&quot;]
+          loop: &quot;{{ p007_parametros }}&quot;
+          register: p007_verificacion
+          changed_when: false
+          when: not ansible_check_mode
+
+        - name: Validar cada parámetro efectivo
+          ansible.builtin.assert:
+            that:
+              - item.stdout | trim == item.item.valor
+          loop: &quot;{{ p007_verificacion.results }}&quot;
+          loop_control:
+            label: &quot;{{ item.item.clave }}&quot;
+          when: not ansible_check_mode
+      rescue:
+        - name: Retornar a los valores capturados
+          ansible.builtin.include_tasks: tareas/restaurar.yml
+
+        - name: Registrar aplicación rechazada
+          ansible.builtin.fail:
+            msg: Falló la aplicación de parámetros. Se ejecutó el retorno; verificar el sistema antes de un nuevo cambio.
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

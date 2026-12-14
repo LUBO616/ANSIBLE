@@ -1,0 +1,61 @@
+---
+- name: P018 | Restaurar metadatos originales de la politica
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Exigir autorizacion especifica de reversion
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - autorizar_reversion | default(false) is sameas true
+          - not ansible_check_mode
+    - name: Comprobar registro privado
+      ansible.builtin.stat:
+        path: /var/lib/ansible-lab/p018/previo.json
+        follow: false
+      register: p018_registro
+    - name: Validar propiedad y tipo del registro
+      ansible.builtin.assert:
+        that:
+          - p018_registro.stat.exists
+          - p018_registro.stat.isreg
+          - not p018_registro.stat.islnk
+          - p018_registro.stat.uid == 0
+          - p018_registro.stat.mode == '0600'
+    - name: Leer estado de recuperacion
+      ansible.builtin.slurp:
+        src: /var/lib/ansible-lab/p018/previo.json
+      register: p018_original
+    - name: Decodificar estado
+      ansible.builtin.set_fact:
+        p018_guardado: '{{ p018_original.content | b64decode | from_json }}'
+    - name: Validar alcance exacto
+      ansible.builtin.assert:
+        that:
+          - p018_guardado.esquema == 1
+          - p018_guardado.objetivos | map(attribute='ruta') | sort | list == ['/etc/crontab', '/etc/ssh/sshd_config']
+    - name: Leer archivos actuales
+      ansible.builtin.import_tasks: ../tasks/leer.yml
+    - name: Exigir que el contenido siga siendo el mismo
+      ansible.builtin.assert:
+        that:
+          - item.sha256 == (p018_actual | selectattr('ruta', 'equalto', item.ruta) | first).sha256
+          - item.modo is match('^[0-7]{4}$')
+          - item.uid | int >= 0
+          - item.gid | int >= 0
+        fail_msg: La restauracion de permisos se detiene porque el contenido cambio o el registro no es
+          valido.
+      loop: '{{ p018_guardado.objetivos }}'
+      loop_control:
+        label: '{{ item.ruta }}'
+    - name: Restaurar propietario y modo guardados
+      ansible.builtin.file:
+        path: '{{ item.ruta }}'
+        state: file
+        owner: '{{ item.uid }}'
+        group: '{{ item.gid }}'
+        mode: '{{ item.modo }}'
+      loop: '{{ p018_guardado.objetivos }}'

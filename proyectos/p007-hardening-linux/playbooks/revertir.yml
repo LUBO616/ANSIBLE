@@ -1,0 +1,50 @@
+---
+- name: P007 | Revertir un cambio documentado
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Validar autorización e identificador
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - p007_cambio_id is match('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
+
+    - name: Leer estado anterior protegido
+      ansible.builtin.slurp:
+        src: "/var/lib/ansible-lab/p007/{{ p007_cambio_id }}/estado-anterior.json"
+      register: p007_registro
+      no_log: true
+
+    - name: Decodificar estado anterior
+      ansible.builtin.set_fact:
+        p007_manifiesto: "{{ p007_registro.content | b64decode | from_json }}"
+      no_log: true
+
+    - name: Validar manifiesto de reversión
+      ansible.builtin.import_tasks: tareas/validar-manifiesto.yml
+
+    - name: Restaurar exclusivamente parámetros y archivo del proyecto
+      ansible.builtin.import_tasks: tareas/restaurar.yml
+
+    - name: Consultar estado efectivo restaurado
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, "{{ item.clave }}"]
+      loop: "{{ p007_manifiesto.valores }}"
+      register: p007_restaurados
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Confirmar retorno de cada parámetro
+      ansible.builtin.assert:
+        that:
+          - item.stdout | trim == item.item.valor
+      loop: "{{ p007_restaurados.results }}"
+      loop_control:
+        label: "{{ item.item.clave }}"
+      when: not ansible_check_mode

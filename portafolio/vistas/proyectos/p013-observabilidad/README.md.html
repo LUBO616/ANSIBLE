@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P013 · Observabilidad Linux · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p013-observabilidad/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p013-observabilidad-linux">P013 · Observabilidad Linux</h1>
+<p>Consultas PromQL, alertas y dashboard para contrastar disponibilidad, CPU, memoria y disco de DEV/QA antes y después de un cambio.</p>
+<p><strong>Estado:</strong> configuración implementada; Grafana, Prometheus y exporters deben desplegarse y validarse. No se presentan datos de demostración como métricas reales.</p>
+<h2 id="componentes">Componentes</h2>
+<table>
+<thead>
+<tr>
+<th>Archivo</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>configuracion/prometheus.example.yml</td>
+<td>Scraping HTTPS con CA y etiqueta de ambiente</td>
+</tr>
+<tr>
+<td>configuracion/node-exporter-web.example.yml</td>
+<td>Listener TLS del exporter</td>
+</tr>
+<tr>
+<td>configuracion/alertas.yml</td>
+<td>Disponibilidad, memoria y espacio</td>
+</tr>
+<tr>
+<td>grafana/dashboard.json</td>
+<td>Cuatro paneles y selector DEV/QA</td>
+</tr>
+<tr>
+<td>playbooks/validar.yml</td>
+<td>Consulta sin cambios y rechazo de series ausentes</td>
+</tr>
+<tr>
+<td>playbooks/crear-dashboard.yml</td>
+<td>Creación protegida mediante API Grafana</td>
+</tr>
+</tbody>
+</table>
+<h2 id="implementacion">Implementación</h2>
+<ol>
+<li>Disponer de Prometheus, Grafana y node_exporter. Configurar el exporter con --web.config.file y un certificado cuyo SAN cubra la IP/FQDN utilizado.</li>
+<li>Copiar las configuraciones ajustadas fuera del repositorio. Verificar con promtool check config y promtool check rules antes de recargar Prometheus.</li>
+<li>Restringir el acceso a 9100 al servidor de monitoreo. El ejemplo cifra el tráfico; para entornos compartidos añadir autenticación de cliente.</li>
+<li>Crear en Grafana una fuente Prometheus con UID <strong>prometheus-lab</strong>, URL y CA correctas. Importar el JSON por UI o usar la API versionada del playbook.</li>
+<li>Configurar un token de servicio Grafana con privilegio de creación en la carpeta autorizada, mediante GRAFANA_TOKEN en AAP. El playbook conserva cualquier dashboard existente.</li>
+</ol>
+<pre><code class="language-bash">ansible-playbook playbooks/validar.yml -e @/ruta/privada/observabilidad.yml
+ansible-playbook playbooks/crear-dashboard.yml -e @/ruta/privada/observabilidad.yml -e '{&quot;autorizar_cambios&quot;:true}'
+</code></pre>
+<p>La API utilizada es /apis/dashboard.grafana.app/v1, con el modelo JSON clásico en spec. Antes de ejecutar, comprobar su disponibilidad en la versión de Grafana instalada; si no está expuesta, importar el mismo JSON por la UI. No se reduce la validación TLS.</p>
+<h2 id="validacion-y-limites">Validación y límites</h2>
+<p>Comprobar al menos una serie válida por nodo y que las etiquetas ambiente diferencien DEV/QA. Simular pérdida de scraping en un exporter descartable para comprobar NodoSinMetricas. El estado up solo acredita una respuesta del exporter, no la salud de la aplicación ni de AAP.</p>
+<p>Retener las ventanas de observación previas y posteriores en Prometheus. Las capturas de evidencia deben mostrar intervalo, instancia y cambio asociado. Un snapshot de Grafana no sustituye la conservación de series.</p>
+<h2 id="reversion">Reversión</h2>
+<p>Restaurar la configuración previa de Prometheus, ejecutar promtool y recargar. El dashboard creado puede retirarse por UID después de confirmar que no se usa. Este proyecto no elimina fuentes de datos ni históricos.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/configuration/">Configuración Prometheus</a>.</li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/">Definición de reglas Prometheus</a>.</li>
+<li><a href="https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/dashboard/">Dashboard HTTP API Grafana</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

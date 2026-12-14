@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>respaldar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p014-respaldos/playbooks/respaldar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>respaldar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P014 | Planear o crear una copia verificable
+  hosts: laboratorio
+  gather_facts: false
+  become: false
+  serial: 1
+  tasks:
+    - name: Validar operacion y autorizacion
+      ansible.builtin.assert:
+        that:
+          - operacion_respaldo | default(&#x27;plan&#x27;) in [&#x27;plan&#x27;, &#x27;crear&#x27;]
+          - operacion_respaldo | default(&#x27;plan&#x27;) != &#x27;crear&#x27; or autorizar_cambios | default(false) is sameas
+            true
+          - origenes_respaldo | length &gt; 0
+          - destino_respaldo is match(&#x27;^/&#x27;)
+    - name: Ejecutar herramienta de archivos
+      ansible.builtin.script:
+        cmd: &gt;-
+          ../herramientas/respaldo.py {{ operacion_respaldo | default(&#x27;plan&#x27;) }} {% for origen in origenes_respaldo
+          %} --origen {{ origen | quote }} {% endfor %} --destino {{ destino_respaldo | quote }} {{ &#x27;--autorizar-cambios&#x27;
+          if operacion_respaldo | default(&#x27;plan&#x27;) == &#x27;crear&#x27; else &#x27;&#x27; }}
+        executable: python3
+      register: p014_resultado
+      changed_when: operacion_respaldo | default(&#x27;plan&#x27;) == &#x27;crear&#x27;
+      when: not ansible_check_mode
+    - name: Mostrar resumen del respaldo
+      ansible.builtin.debug:
+        msg: &#x27;{{ p014_resultado.stdout | from_json }}&#x27;
+      when: not ansible_check_mode
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,31 @@
+---
+- name: P016 | Leer el estado del servicio de demostracion
+  hosts: laboratorio
+  gather_facts: true
+  become: false
+  tasks:
+    - name: Comprobar identificador de correlacion
+      ansible.builtin.assert:
+        that:
+          - evento_id | default('') is match('^[a-f0-9-]{36}$')
+          - ansible_facts.user_uid | int > 0
+    - name: Leer estado del servicio sin reiniciarlo
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - --user
+          - show
+          - lab-web.service
+          - --property=ActiveState
+          - --property=LoadState
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ ansible_facts.user_uid }}
+      register: p016_servicio
+      changed_when: false
+      check_mode: false
+    - name: Emitir evidencia del diagnostico
+      ansible.builtin.debug:
+        msg:
+          evento: '{{ evento_id }}'
+          host: '{{ inventory_hostname }}'
+          estado: '{{ p016_servicio.stdout_lines }}'

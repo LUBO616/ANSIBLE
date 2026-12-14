@@ -1,0 +1,24 @@
+---
+name: P009 - Vault KV de laboratorio
+kind: cloud
+inputs:
+  fields:
+    - id: direccion
+      type: string
+      label: Dirección HTTPS de Vault
+    - id: token
+      type: string
+      label: Token de lectura de alcance limitado
+      secret: true
+    - id: ca_pem
+      type: string
+      label: Certificado CA PEM del transporte HTTPS
+      multiline: true
+  required: [direccion, token, ca_pem]
+injectors:
+  env:
+    VAULT_ADDR: '{{ direccion }}'
+    VAULT_TOKEN: '{{ token }}'
+    VAULT_CACERT: '{{ tower.filename }}'
+  file:
+    template: '{{ ca_pem }}'

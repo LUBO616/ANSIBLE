@@ -1,0 +1,76 @@
+---
+- name: P005 | Seleccionar una liberación anterior
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Exigir autorización y versión de retorno
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - p005_version_reversion is defined
+          - p005_version_reversion is match('^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
+          - p005_puerto | type_debug == 'int'
+          - p005_puerto >= 1024
+          - p005_puerto <= 65535
+
+    - name: Verificar que la liberación anterior existe
+      ansible.builtin.stat:
+        path: "/srv/ansible-lab-web/releases/{{ p005_version_reversion }}/index.html"
+        follow: false
+      register: p005_candidato
+
+    - name: Exigir archivo de una liberación conservada
+      ansible.builtin.assert:
+        that:
+          - p005_candidato.stat.isreg | default(false)
+          - not p005_candidato.stat.islnk | default(false)
+
+    - name: Comprobar propiedad del enlace activo
+      ansible.builtin.stat:
+        path: /srv/ansible-lab-web/current
+        follow: false
+      register: p005_activo
+
+    - name: Exigir enlace administrado
+      ansible.builtin.assert:
+        that:
+          - p005_activo.stat.islnk | default(false)
+          - p005_activo.stat.lnk_source is match('^/srv/ansible-lab-web/releases/[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
+
+    - name: Cambiar enlace a la versión aprobada
+      ansible.builtin.file:
+        src: "/srv/ansible-lab-web/releases/{{ p005_version_reversion }}"
+        dest: /srv/ansible-lab-web/current
+        state: link
+        force: true
+
+    - name: Reiniciar aplicación para tomar el directorio seleccionado
+      ansible.builtin.systemd_service:
+        name: ansible-lab-web
+        state: restarted
+      when: not ansible_check_mode
+
+    - name: Verificar versión restaurada
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ p005_puerto }}/"
+        return_content: true
+        use_proxy: false
+        timeout: 5
+        status_code: 200
+      register: p005_http
+      until: p005_http.status | default(0) == 200
+      retries: 6
+      delay: 2
+      when: not ansible_check_mode
+
+    - name: Confirmar marcador de la aplicación restaurada
+      ansible.builtin.assert:
+        that:
+          - "('ANSIBLE-LAB-RELEASE=' ~ p005_version_reversion) in p005_http.content"
+      when: not ansible_check_mode

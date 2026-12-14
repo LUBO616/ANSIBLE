@@ -1,0 +1,50 @@
+---
+- name: Validar nombres y rutas de evaluación
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname is match('^[A-Za-z0-9_.-]{1,128}$')
+      - p004_rutas is sequence
+      - p004_rutas is not string
+      - p004_rutas | length > 0
+      - p004_rutas | unique | length == p004_rutas | length
+    fail_msg: Se requiere una lista única de rutas y un identificador simple.
+
+- name: Exigir rutas absolutas
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item is match('^/[^\x00]+$')
+  loop: "{{ p004_rutas }}"
+
+- name: Medir propiedades y suma SHA256 sin leer el contenido en los logs
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    checksum_algorithm: sha256
+    get_checksum: true
+    get_mime: false
+    get_attributes: false
+  loop: "{{ p004_rutas | sort }}"
+  register: p004_estadisticas
+
+- name: Inicializar manifiesto estable
+  ansible.builtin.set_fact:
+    p004_actual: []
+
+- name: Construir manifiesto de propiedades
+  ansible.builtin.set_fact:
+    p004_actual: >-
+      {{ p004_actual + [{
+        'ruta': item.item,
+        'existe': item.stat.exists,
+        'archivo_regular': item.stat.isreg | default(false),
+        'enlace': item.stat.islnk | default(false),
+        'destino_enlace': item.stat.lnk_source | default(''),
+        'uid': item.stat.uid | default(-1),
+        'gid': item.stat.gid | default(-1),
+        'modo': item.stat.mode | default(''),
+        'sha256': item.stat.checksum | default('')
+      }] }}
+  loop: "{{ p004_estadisticas.results }}"
+  loop_control:
+    label: "{{ item.item }}"

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ANSIBLE LAB · ANSIBLE LAB</title><link rel="icon" href="../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../index.html"><img src="../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../index.html#proyectos">Proyectos</a><a href="../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../index.html">LUBO616</a> / README-sin-animacion.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><p><img alt="ANSIBLE LAB: automatización, control y evidencia" src="../medios/imagenes/portada.png" /></p>
+<h1 id="ansible-lab">ANSIBLE LAB</h1>
+<h3 id="automatizacion-aplicada-cambios-trazables-recuperacion-preparada">Automatización aplicada. Cambios trazables. Recuperación preparada.</h3>
+<p><strong>Ángel Lubo · <a href="https://github.com/LUBO616">LUBO616</a></strong><br />
+Portafolio de ingeniería · Edición 2026.12 · Documentación en español</p>
+<p><a href="#catalogo-de-proyectos">Explorar proyectos</a> · <a href="proyectos/p003-parcheo-seguridad/README.md.html">Proyecto P003</a> · <a href="docs/README.md.html">Documentación</a> · <a href="README.md.html">Vista animada</a></p>
+<h2 id="proposito">Propósito</h2>
+<p>Construir automatizaciones que se puedan revisar, repetir y recuperar. Este repositorio reúne veinte proyectos de Linux, seguridad, plataformas e integración: desde descubrir sistemas hasta coordinar una promoción de parches entre DEV y QA.</p>
+<p>El laboratorio utiliza Proxmox VE, Ansible Automation Platform, Vault y Concert. El código se organiza por proyecto, con entradas explícitas, procedimientos, límites operativos y criterios de aceptación. La presentación interactiva se encuentra en <strong><a href="../index.html">portafolio/index.html</a></strong>; abrir el archivo localmente para recorrerla.</p>
+<h2 id="proyecto-principal-p003">Proyecto principal · P003</h2>
+<h3 id="un-lote-dos-ambientes-una-decision-registrada">Un lote. Dos ambientes. Una decisión registrada.</h3>
+<p>P003 prepara un lote de paquetes y un manifiesto verificable, compara la línea base, aplica el cambio con autorización y separa el reinicio de la comprobación posterior. La promoción a QA conserva la identidad del código y del lote evaluado en DEV.</p>
+<p>La documentación incluye integración con AAP, requisitos de ejecución, verificaciones y recuperación mediante un punto previamente registrado. Las firmas RPM, hashes y controles de alcance complementan la aprobación operativa.</p>
+<p><strong><a href="proyectos/p003-parcheo-seguridad/README.md.html">Abrir P003 →</a></strong></p>
+<h2 id="catalogo-de-proyectos">Catálogo de proyectos</h2>
+<table>
+<thead>
+<tr>
+<th>Código</th>
+<th>Proyecto</th>
+<th>Área</th>
+<th>Entrega principal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="proyectos/p001-descubrimiento-linux/README.md.html">P001</a></td>
+<td>Descubrimiento de Linux</td>
+<td>Fundamentos</td>
+<td>Informe del estado inicial</td>
+</tr>
+<tr>
+<td><a href="proyectos/p002-configuracion-base/README.md.html">P002</a></td>
+<td>Configuración base</td>
+<td>Fundamentos</td>
+<td>Configuración y comprobación posterior</td>
+</tr>
+<tr>
+<td><a href="proyectos/p003-parcheo-seguridad/README.md.html">P003</a></td>
+<td>Parches de seguridad</td>
+<td>Operación</td>
+<td>Manifiesto, precheck y postcheck</td>
+</tr>
+<tr>
+<td><a href="proyectos/p004-deteccion-desviaciones/README.md.html">P004</a></td>
+<td>Detección de desviaciones</td>
+<td>Operación</td>
+<td>Informe de diferencias</td>
+</tr>
+<tr>
+<td><a href="proyectos/p005-despliegue-web/README.md.html">P005</a></td>
+<td>Despliegue web</td>
+<td>Operación</td>
+<td>Servicio validado y recuperación</td>
+</tr>
+<tr>
+<td><a href="proyectos/p006-recuperacion/README.md.html">P006</a></td>
+<td>Recuperación controlada</td>
+<td>Operación</td>
+<td>Runbook y verificaciones de recuperación</td>
+</tr>
+<tr>
+<td><a href="proyectos/p007-hardening-linux/README.md.html">P007</a></td>
+<td>Hardening de Linux</td>
+<td>Seguridad</td>
+<td>Configuración validada y respaldo</td>
+</tr>
+<tr>
+<td><a href="proyectos/p008-auditoria-cumplimiento/README.md.html">P008</a></td>
+<td>Auditoría de cumplimiento</td>
+<td>Seguridad</td>
+<td>ARF, reporte y resumen</td>
+</tr>
+<tr>
+<td><a href="proyectos/p009-secretos-vault/README.md.html">P009</a></td>
+<td>Secretos con Vault</td>
+<td>Seguridad</td>
+<td>Lectura validada sin exposición</td>
+</tr>
+<tr>
+<td><a href="proyectos/p010-certificados-tls/README.md.html">P010</a></td>
+<td>Certificados TLS</td>
+<td>Seguridad</td>
+<td>Certificado y clave protegida</td>
+</tr>
+<tr>
+<td><a href="proyectos/p011-contenedores-podman/README.md.html">P011</a></td>
+<td>Contenedores con Podman</td>
+<td>Plataformas</td>
+<td>Servicio rootless y validación</td>
+</tr>
+<tr>
+<td><a href="proyectos/p012-aprovisionamiento-proxmox/README.md.html">P012</a></td>
+<td>Aprovisionamiento Proxmox</td>
+<td>Plataformas</td>
+<td>Tarea API y VM detenida</td>
+</tr>
+<tr>
+<td><a href="proyectos/p013-observabilidad/README.md.html">P013</a></td>
+<td>Observabilidad</td>
+<td>Plataformas</td>
+<td>Reglas y dashboard versionado</td>
+</tr>
+<tr>
+<td><a href="proyectos/p014-respaldos/README.md.html">P014</a></td>
+<td>Respaldos verificables</td>
+<td>Operación</td>
+<td>Copia con sumas y validación</td>
+</tr>
+<tr>
+<td><a href="proyectos/p015-automatizacion-redes/README.md.html">P015</a></td>
+<td>Automatización de redes</td>
+<td>Integración</td>
+<td>Evidencia de conectividad</td>
+</tr>
+<tr>
+<td><a href="proyectos/p016-event-driven-ansible/README.md.html">P016</a></td>
+<td>Event-Driven Ansible</td>
+<td>Integración</td>
+<td>Decisión y acción controlada</td>
+</tr>
+<tr>
+<td><a href="proyectos/p017-cicd-aap/README.md.html">P017</a></td>
+<td>CI/CD con AAP</td>
+<td>Integración</td>
+<td>ID de job y resultado</td>
+</tr>
+<tr>
+<td><a href="proyectos/p018-remediacion-seguridad/README.md.html">P018</a></td>
+<td>Remediación de seguridad</td>
+<td>Seguridad</td>
+<td>Cambio y comprobación dirigida</td>
+</tr>
+<tr>
+<td><a href="proyectos/p019-concert-aap/README.md.html">P019</a></td>
+<td>Concert + AAP</td>
+<td>Integración</td>
+<td>Job correlacionado y estado</td>
+</tr>
+<tr>
+<td><a href="proyectos/p020-orquestacion-integral/README.md.html">P020</a></td>
+<td>Orquestación integral</td>
+<td>Integración</td>
+<td>Promoción trazable de DEV a QA</td>
+</tr>
+</tbody>
+</table>
+<h2 id="arquitectura">Arquitectura</h2>
+<img src="../medios/imagenes/arquitectura.svg" alt="Arquitectura DEV a QA">
+<p>Consultar <a href="docs/arquitectura/laboratorio.md.html">topología y responsabilidades</a>. Las integraciones indicadas en el diseño se validan por proyecto.</p>
+<h2 id="inicio">Inicio</h2>
+<pre><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-ci.txt
+python herramientas/validar_repositorio.py
+python herramientas/ejecutar_pruebas.py
+python herramientas/comprobar_sintaxis.py
+ansible-lint
+</code></pre>
+<p>Estos controles trabajan sobre el repositorio y datos de prueba locales. Para ejecutar automatizaciones, seguir el README del proyecto, preparar un inventario privado y configurar las credenciales correspondientes. <strong><a href="docs/guias/inicio.md.html">Guía de inicio</a></strong> · <strong><a href="docs/guias/aap.md.html">Integración con AAP</a></strong></p>
+<h2 id="estado-y-alcance">Estado y alcance</h2>
+<p>Las implementaciones se acompañan de comprobaciones locales de estructura, sintaxis y comportamiento. La <a href="docs/operacion/bitacora.md.html">bitácora de infraestructura</a> registra la instalación de las plataformas, conectividad y snapshots ya preparados. La ejecución de extremo a extremo de los proyectos nuevos, incluida la aplicación de parches P003, requiere su registro de laboratorio.</p>
+<p>El <a href="docs/calidad/validacion.md.html">informe de validación</a> identifica qué se comprobó, con qué herramientas y cuáles son los límites. Los ejemplos públicos usan direcciones de documentación y no incluyen secretos ni resultados operativos sin revisar.</p>
+<h2 id="organizacion">Organización</h2>
+<table>
+<thead>
+<tr>
+<th>Ruta</th>
+<th>Contenido</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>proyectos/</code></td>
+<td>Veinte implementaciones y sus procedimientos</td>
+</tr>
+<tr>
+<td><code>docs/</code></td>
+<td>Arquitectura, AAP, operación y calidad</td>
+</tr>
+<tr>
+<td><code>metodologia/</code></td>
+<td>Reglas de cambio, evidencia y aceptación</td>
+</tr>
+<tr>
+<td><code>inventarios/</code></td>
+<td>Ejemplos públicos; los inventarios privados se excluyen</td>
+</tr>
+<tr>
+<td><code>herramientas/</code></td>
+<td>Validadores y construcción del portal</td>
+</tr>
+<tr>
+<td><code>pruebas/</code></td>
+<td>Regresiones de los controles comunes</td>
+</tr>
+<tr>
+<td><code>portafolio/</code></td>
+<td>Presentación interactiva y documentación navegable</td>
+</tr>
+<tr>
+<td><code>recursos/</code></td>
+<td>Identidad visual y animación</td>
+</tr>
+<tr>
+<td><code>.github/</code></td>
+<td>CI, publicación manual y plantillas de colaboración</td>
+</tr>
+</tbody>
+</table>
+<h2 id="criterios-de-ingenieria">Criterios de ingeniería</h2>
+<ul>
+<li>Destinos y permisos definidos por proyecto y ambiente.</li>
+<li>Verificación TLS, huellas SSH y secretos fuera de Git.</li>
+<li>Observación previa, autorización de cambios y comprobación posterior.</li>
+<li>Artefactos identificables y recuperación con alcance explícito.</li>
+<li>Evidencia que diferencia pruebas locales de ejecuciones reales.</li>
+</ul>
+<p><strong><a href="metodologia/README.md.html">Método de trabajo</a></strong> · <strong><a href="CONTRIBUTING.md.html">Contribuciones</a></strong> · <strong><a href="SECURITY.md.html">Seguridad</a></strong> · <strong><a href="CHANGELOG.md.html">Historial</a></strong></p>
+<h2 id="presentacion-y-publicacion">Presentación y publicación</h2>
+<p>La identidad visual utiliza negro, rojo y tipografía técnica. El portal permite buscar proyectos, filtrar dominios y consultar documentación; dispone de control de movimiento y respeta la preferencia de animación reducida. El README mantiene una variante estática.</p>
+<p><a href="docs/guias/github.md.html">Integrar el contenido en GitHub</a> preserva el historial y permite revisar la renovación mediante Pull Request. GitHub Pages se publica con un workflow manual, separado del control de calidad.</p>
+<h2 id="licencia-y-referencias">Licencia y referencias</h2>
+<p>Código original bajo <a href="LICENSE.html">licencia MIT</a>. Las marcas de los productos pertenecen a sus titulares. Proyecto independiente de laboratorio y aprendizaje aplicado.</p>
+<p>Fuentes: <a href="docs/referencias.md.html">documentación técnica oficial</a>.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

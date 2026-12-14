@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>desplegar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p011-contenedores-podman/playbooks/desplegar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>desplegar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P011 | Desplegar una aplicacion web con Quadlet rootless
+  hosts: laboratorio
+  gather_facts: true
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Validar autorizacion y parametros
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios | default(false) is sameas true
+          - ansible_facts.user_uid | int &gt; 0
+          - imagen_referencia | default(&#x27;&#x27;) is match(&#x27;^[a-z0-9][a-z0-9._:/-]+@sha256:[a-f0-9]{64}$&#x27;)
+          - puerto_local | default(0) | int &gt;= 1024
+          - puerto_local | int &lt;= 65535
+          - puerto_contenedor | default(0) | int &gt; 0
+          - puerto_contenedor | int &lt;= 65535
+        fail_msg: Requiere autorizacion booleana, usuario sin root e imagen aprobada por digest.
+    - name: Comprobar Podman y cgroup v2
+      ansible.builtin.command:
+        argv:
+          - podman
+          - info
+          - --format
+          - json
+      register: p011_info
+      changed_when: false
+      check_mode: false
+    - name: Comprobar capacidad del host
+      ansible.builtin.assert:
+        that:
+          - (p011_info.stdout | from_json).host.cgroupVersion == &#x27;v2&#x27;
+          - (p011_info.stdout | from_json).host.security.rootless
+    - name: Comprobar gestor systemd del usuario
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - --user
+          - show-environment
+      changed_when: false
+      check_mode: false
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ ansible_facts.user_uid }}
+  tasks:
+    - name: Crear directorio de Quadlet
+      ansible.builtin.file:
+        path: &#x27;{{ ansible_facts.user_dir }}/.config/containers/systemd&#x27;
+        state: directory
+        mode: &#x27;0700&#x27;
+    - name: Instalar unidad de aplicacion y conservar version previa
+      ansible.builtin.template:
+        src: ../plantillas/lab-web.container.j2
+        dest: &#x27;{{ ansible_facts.user_dir }}/.config/containers/systemd/lab-web.container&#x27;
+        mode: &#x27;0600&#x27;
+        backup: true
+      register: p011_unidad
+    - name: Cargar unidad y activar aplicacion
+      ansible.builtin.systemd_service:
+        name: lab-web.service
+        scope: user
+        daemon_reload: true
+        state: &#x27;{{ &#x27;&#x27;restarted&#x27;&#x27; if p011_unidad.changed else &#x27;&#x27;started&#x27;&#x27; }}&#x27;
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ ansible_facts.user_uid }}
+      when: not ansible_check_mode
+    - name: Verificar respuesta HTTP local
+      ansible.builtin.uri:
+        url: http://127.0.0.1:{{ puerto_local }}/
+        use_proxy: false
+        follow_redirects: none
+        status_code: 200
+      register: p011_respuesta
+      until: p011_respuesta.status | default(0) == 200
+      retries: 12
+      delay: 5
+      when: not ansible_check_mode
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

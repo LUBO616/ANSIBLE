@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Integración con Ansible Automation Platform · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/guias/aap.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="integracion-con-ansible-automation-platform">Integración con Ansible Automation Platform</h1>
+<h2 id="repositorio-y-proyecto-scm">Repositorio y proyecto SCM</h2>
+<p>Crear un proyecto SCM de tipo Git con la URL del repositorio. Para una promoción controlada, utilizar una etiqueta o revisión aprobada y registrar <code>scm_revision</code> de la ejecución. Evitar cambiar <code>main</code> durante una promoción activa. Un proyecto sincronizado acredita acceso al código, no conectividad a los hosts.</p>
+<p>La instalación de referencia es AAP 2.7 containerizado. La nomenclatura de menús y campos puede variar por actualización; la <a href="https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7">documentación oficial de la versión</a> define su uso.</p>
+<h2 id="inventarios-y-credenciales">Inventarios y credenciales</h2>
+<p>Crear inventarios independientes de DEV y QA. Configurar la variable <code>ambiente</code> y los destinos reales. Las plantillas de trabajo deben vincularse a un inventario, un playbook y una credencial Machine con usuario SSH, clave privada y datos de elevación requeridos.</p>
+<p>El Execution Environment ejecuta Ansible dentro de un contenedor. No hereda automáticamente <code>ssh-agent</code>, los archivos personales ni la CA del host físico. Verificar cómo se incorporan <code>known_hosts</code>, confianza TLS y archivos del lote en el EE o en el mecanismo de montaje soportado. No deshabilitar comprobaciones globales para resolver un fallo de conectividad.</p>
+<p>Para variables secretas de API, crear una credencial personalizada que inyecte los nombres de entorno documentados por cada proyecto. Restringir quién puede ver/modificar las plantillas y qué variables pueden solicitarse al lanzar el job.</p>
+<h2 id="plantillas-de-trabajo">Plantillas de trabajo</h2>
+<p>Cada proyecto documenta sus comandos e inputs. Al registrar una plantilla:</p>
+<ol>
+<li>Elegir el playbook dentro de <code>proyectos/pNNN-*/playbooks/</code>.</li>
+<li>Asignar un inventario concreto y un límite de hosts.</li>
+<li>Seleccionar una imagen de Execution Environment probada y registrada por digest.</li>
+<li>Establecer variables no secretas desde YAML. Mantener las autorizaciones desactivadas en plantillas de observación.</li>
+<li>Asignar credenciales de privilegio mínimo y roles de ejecución separados de la edición.</li>
+<li>Realizar una ejecución en DEV y registrar el ID antes de crear una ruta de promoción.</li>
+</ol>
+<h2 id="p003-promocion">P003: promoción</h2>
+<p>El workflow separa precheck, preparación, aplicación, reinicio cuando esté aprobado y postcheck. La promoción a QA requiere éxito y evidencia en DEV. Un nodo Approval de AAP debe tener tiempo de espera definido y una ruta de rechazo que finalice la operación. Un booleano en el inventario no autentica al aprobador.</p>
+<p>El lote aprobado y su hash deben quedar disponibles en el contexto de ejecución por un canal privado. Los hosts QA reciben el mismo lote; no consultan actualizaciones nuevas para reemplazarlo. La recuperación utiliza el snapshot previamente registrado y una validación funcional independiente.</p>
+<p>Seguir el <a href="../../proyectos/p003-parcheo-seguridad/README.md.html">proyecto P003</a> para el contrato exacto de variables. P017, P019 y P020 documentan los clientes y la coordinación con la API. Sus IDs de objetos son ejemplos que deben resolverse en la instalación real.</p>
+<h2 id="verificacion-del-resultado">Verificación del resultado</h2>
+<p>Un job <code>successful</code> indica que las tareas cumplieron sus condiciones. La aceptación de la aplicación exige comprobar servicios y pruebas funcionales propias. Registrar también fallos y estados parciales. Las credenciales, stdout sin revisar y exportaciones completas de AAP permanecen fuera del repositorio público.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

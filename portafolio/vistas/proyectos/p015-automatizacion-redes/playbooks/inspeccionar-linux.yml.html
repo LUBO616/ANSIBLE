@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>inspeccionar-linux.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p015-automatizacion-redes/playbooks/inspeccionar-linux.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>inspeccionar-linux.yml</h1><pre class="codigo-fuente"><code>---
+- name: P015 | Inspeccionar red Linux sin modificarla
+  hosts: laboratorio
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Leer interfaces en JSON
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -json
+          - address
+          - show
+      register: p015_interfaces
+      changed_when: false
+      check_mode: false
+    - name: Leer rutas IPv4 en JSON
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -json
+          - -4
+          - route
+          - show
+      register: p015_rutas
+      changed_when: false
+      check_mode: false
+    - name: Leer listeners TCP y UDP
+      ansible.builtin.command:
+        argv:
+          - ss
+          - -H
+          - -lntu
+      register: p015_puertos
+      changed_when: false
+      check_mode: false
+    - name: Presentar evidencia estructurada
+      ansible.builtin.debug:
+        msg:
+          host: &#x27;{{ inventory_hostname }}&#x27;
+          interfaces: &#x27;{{ p015_interfaces.stdout | from_json }}&#x27;
+          rutas_ipv4: &#x27;{{ p015_rutas.stdout | from_json }}&#x27;
+          listeners: &#x27;{{ p015_puertos.stdout_lines }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>01-auditar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p018-remediacion-seguridad/playbooks/01-auditar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>01-auditar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P018 | Auditar permisos sin corregirlos
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Consultar archivos de la politica
+      ansible.builtin.import_tasks: ../tasks/leer.yml
+    - name: Mostrar desviacion de cada objetivo
+      ansible.builtin.debug:
+        msg:
+          ruta: &#x27;{{ item.item.ruta }}&#x27;
+          modo_actual: &#x27;{{ item.stat.mode }}&#x27;
+          modo_esperado: &#x27;{{ item.item.modo }}&#x27;
+          propietario_actual: &#x27;{{ item.stat.uid }}:{{ item.stat.gid }}&#x27;
+          conforme: &#x27;{{ item.stat.mode == item.item.modo and item.stat.uid == 0 and item.stat.gid == 0
+            }}&#x27;
+      loop: &#x27;{{ p018_archivos.results }}&#x27;
+      loop_control:
+        label: &#x27;{{ item.item.ruta }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

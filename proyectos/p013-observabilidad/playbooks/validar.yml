@@ -1,0 +1,28 @@
+---
+- name: P013 | Consultar disponibilidad sin modificar el monitoreo
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Validar URL HTTPS
+      ansible.builtin.assert:
+        that: prometheus_url | default('') is match('^https://[A-Za-z0-9.:-]+(:[0-9]+)?$')
+    - name: Consultar series de disponibilidad
+      ansible.builtin.uri:
+        url: '{{ prometheus_url }}/api/v1/query?query={{ ''up{job="linux-laboratorio"}'' | urlencode }}'
+        validate_certs: true
+        follow_redirects: none
+        status_code: 200
+        return_content: true
+      register: p013_metricas
+    - name: Exigir series presentes y disponibles
+      ansible.builtin.assert:
+        that:
+          - p013_metricas.json.status == 'success'
+          - p013_metricas.json.data.result | length >= 2
+          - p013_metricas.json.data.result | map(attribute='metric.ambiente') | unique | sort | list == ['dev', 'qa']
+          - p013_metricas.json.data.result | map(attribute='value') | map('last') | unique | list == ['1']
+        fail_msg: Revisar targets, CA, firewall y etiquetas; ausencia de series no equivale a salud.
+    - name: Publicar cantidad de nodos observados
+      ansible.builtin.debug:
+        msg: 'Series de disponibilidad validas: {{ p013_metricas.json.data.result | length }}'

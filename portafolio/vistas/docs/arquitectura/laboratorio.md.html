@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arquitectura del laboratorio · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / docs/arquitectura/laboratorio.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="arquitectura-del-laboratorio">Arquitectura del laboratorio</h1>
+<h2 id="objetivo">Objetivo</h2>
+<p>Practicar automatización con destinos separados de desarrollo y calidad, conservar evidencia de cada operación y permitir recuperación antes de repetir el escenario. Proxmox VE aloja los servicios permanentes y las máquinas de prueba. AAP ejecuta los playbooks; Git conserva el código y Vault administra secretos.</p>
+<h2 id="maquinas-y-responsabilidades">Máquinas y responsabilidades</h2>
+<table>
+<thead>
+<tr>
+<th>VMID</th>
+<th>Función</th>
+<th style="text-align: right;">vCPU</th>
+<th style="text-align: right;">RAM</th>
+<th style="text-align: right;">Disco virtual</th>
+<th>Estado documentado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>Concert</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">32 GiB</td>
+<td style="text-align: right;">300 GiB</td>
+<td>Arranque y exportación de workflows completados</td>
+</tr>
+<tr>
+<td>101</td>
+<td>Vault Community</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">8 GiB</td>
+<td style="text-align: right;">80 GiB</td>
+<td>Instalación nueva, TLS y acceso disponibles</td>
+</tr>
+<tr>
+<td>102</td>
+<td>Ansible Automation Platform</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">32 GiB</td>
+<td style="text-align: right;">150 GiB</td>
+<td>Instalador finalizado; acceso y pruebas ad hoc completados</td>
+</tr>
+<tr>
+<td>103</td>
+<td>Grafana</td>
+<td style="text-align: right;">Por definir</td>
+<td style="text-align: right;">Por definir</td>
+<td style="text-align: right;">Por definir</td>
+<td>Identificador reservado</td>
+</tr>
+<tr>
+<td>110</td>
+<td>DEV P003</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4 GiB</td>
+<td style="text-align: right;">30 GiB</td>
+<td>Rocky Linux 10.2, SSH y snapshot previo</td>
+</tr>
+<tr>
+<td>111</td>
+<td>QA P003</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4 GiB</td>
+<td style="text-align: right;">30 GiB</td>
+<td>Rocky Linux 10.2, SSH y snapshot previo</td>
+</tr>
+</tbody>
+</table>
+<p>Las versiones son la línea base registrada en diciembre de 2026, no requisitos universales de compatibilidad. Los recursos virtuales no representan capacidad reservada en exclusiva. La suma de vCPU supera los hilos físicos disponibles; las pruebas se programan según consumo real.</p>
+<h2 id="relaciones">Relaciones</h2>
+<img src="../../../medios/imagenes/arquitectura.svg" alt="Arquitectura DEV a QA">
+<p>Las líneas discontinuas identifican integraciones por validar. El estado de la plataforma no acredita que todos los proyectos del portafolio hayan sido ejecutados.</p>
+<h2 id="red-e-identidad">Red e identidad</h2>
+<p>Los ejemplos públicos utilizan <code>192.0.2.0/24</code> y nombres de laboratorio. Las direcciones reales se guardan en inventarios privados o en AAP. Acceder a una UI por IP es compatible con mantener resolución de nombres interna para servicios; el certificado debe incluir la IP o el nombre utilizado en su SAN.</p>
+<p>Separar el control de Proxmox, los servicios permanentes y los objetivos de parcheo. Una plantilla de P003 no debe recibir el hipervisor ni los servidores de AAP/Vault como destinos. Verificar la huella SSH fuera de banda y cargar credenciales distintas en DEV y QA.</p>
+<h2 id="almacenamiento">Almacenamiento</h2>
+<p><code>concert-ssd</code> contiene Concert. <code>local-lvm</code> aloja Vault, AAP y DEV/QA. <code>vm-storage</code> es un thin pool externo recuperado y vacío tras la limpieza; no se considera un respaldo hasta almacenar y verificar una copia independiente. Ningún playbook del portafolio formatea pools ni elimina volúmenes huérfanos automáticamente.</p>
+<h2 id="capas-de-aprobacion">Capas de aprobación</h2>
+<p>El repositorio expresa las condiciones de entrada, pero los permisos de AAP y la revisión del cambio determinan quién puede autorizarlo. Un booleano <code>autorizar_cambios</code> evita ejecuciones accidentales; no reemplaza RBAC. La promoción requiere una revisión de código, el artefacto exacto y el resultado de DEV.</p>
+<p>Fuente de la topología: <a href="../operacion/bitacora.md.html">bitácora de infraestructura</a>. Referencias de producto: <a href="../referencias.md.html">documentación oficial</a>.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

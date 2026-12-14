@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>validar-manifiesto.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../../index.html"><img src="../../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../../index.html#proyectos">Proyectos</a><a href="../../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../../index.html">LUBO616</a> / proyectos/p007-hardening-linux/playbooks/tareas/validar-manifiesto.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>validar-manifiesto.yml</h1><pre class="codigo-fuente"><code>---
+- name: Validar identidad y alcance de la reversión
+  ansible.builtin.assert:
+    that:
+      - p007_manifiesto.esquema == 1
+      - p007_manifiesto.activo == inventory_hostname
+      - p007_manifiesto.cambio_id == p007_cambio_id
+      - p007_manifiesto.archivo_existia is boolean
+      - &gt;-
+        p007_manifiesto.valores | map(attribute=&#x27;clave&#x27;) | sort | list ==
+        [&#x27;fs.protected_hardlinks&#x27;, &#x27;fs.protected_symlinks&#x27;, &#x27;kernel.dmesg_restrict&#x27;, &#x27;kernel.kptr_restrict&#x27;]
+    fail_msg: El manifiesto no corresponde al activo, cambio o conjunto de parámetros permitido.
+
+- name: Validar valores del estado anterior
+  ansible.builtin.assert:
+    that:
+      - item.valor is match(&#x27;^[0-9]{1,2}$&#x27;)
+  loop: &quot;{{ p007_manifiesto.valores }}&quot;
+  loop_control:
+    label: &quot;{{ item.clave }}&quot;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

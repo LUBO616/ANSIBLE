@@ -1,0 +1,33 @@
+---
+- name: Leer metadatos y sumas de archivos de politica
+  ansible.builtin.stat:
+    path: '{{ item.ruta }}'
+    follow: false
+    checksum_algorithm: sha256
+  loop:
+    - ruta: /etc/ssh/sshd_config
+      modo: '0600'
+    - ruta: /etc/crontab
+      modo: '0644'
+  register: p018_archivos
+- name: Exigir archivos regulares sin enlaces
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - not item.stat.islnk
+    fail_msg: La politica requiere sshd_config y crontab regulares; no se crean ni se sustituyen archivos.
+  loop: '{{ p018_archivos.results }}'
+  loop_control:
+    label: '{{ item.item.ruta }}'
+- name: Inicializar registro de metadatos actuales
+  ansible.builtin.set_fact:
+    p018_actual: []
+- name: Construir registro acotado de metadatos
+  ansible.builtin.set_fact:
+    p018_actual: >-
+      {{ p018_actual + [{'ruta': item.item.ruta, 'modo': item.stat.mode, 'uid': item.stat.uid, 'gid':
+      item.stat.gid, 'sha256': item.stat.checksum}] }}
+  loop: '{{ p018_archivos.results }}'
+  loop_control:
+    label: '{{ item.item.ruta }}'

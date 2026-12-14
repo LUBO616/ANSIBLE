@@ -1,0 +1,43 @@
+---
+- name: P015 | Inspeccionar red Linux sin modificarla
+  hosts: laboratorio
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Leer interfaces en JSON
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -json
+          - address
+          - show
+      register: p015_interfaces
+      changed_when: false
+      check_mode: false
+    - name: Leer rutas IPv4 en JSON
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -json
+          - -4
+          - route
+          - show
+      register: p015_rutas
+      changed_when: false
+      check_mode: false
+    - name: Leer listeners TCP y UDP
+      ansible.builtin.command:
+        argv:
+          - ss
+          - -H
+          - -lntu
+      register: p015_puertos
+      changed_when: false
+      check_mode: false
+    - name: Presentar evidencia estructurada
+      ansible.builtin.debug:
+        msg:
+          host: '{{ inventory_hostname }}'
+          interfaces: '{{ p015_interfaces.stdout | from_json }}'
+          rutas_ipv4: '{{ p015_rutas.stdout | from_json }}'
+          listeners: '{{ p015_puertos.stdout_lines }}'

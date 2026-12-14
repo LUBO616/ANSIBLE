@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Procedimiento de recuperación de una VM de laboratorio · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p006-recuperacion/procedimiento.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="procedimiento-de-recuperacion-de-una-vm-de-laboratorio">Procedimiento de recuperación de una VM de laboratorio</h1>
+<h2 id="1-preparar-el-retorno">1. Preparar el retorno</h2>
+<p>Registrar VMID, nodo, snapshot, revisión del proyecto, motivo, responsable y autorización. Comprobar que el respaldo independiente sea reciente y que exista una ruta de recuperación aunque falle el almacenamiento que contiene los snapshots. Un snapshot y el volumen original comparten el mismo dominio de fallo.</p>
+<p>Verificar desde Proxmox la configuración completa de discos, volúmenes externos, EFI, TPM y cualquier disco excluido del snapshot. Revisar si aplicaciones y bases de datos estaban detenidas o correctamente quiescentes al crearlo. Un snapshot con memoria es distinto de uno solo de discos.</p>
+<h2 id="2-inspeccionar-sin-modificar">2. Inspeccionar sin modificar</h2>
+<p>En el nodo Proxmox, usando los identificadores aprobados:</p>
+<pre><code class="language-bash">ID_LAB=910
+SNAPSHOT_LAB=base-laboratorio
+qm config &quot;$ID_LAB&quot;
+qm listsnapshot &quot;$ID_LAB&quot;
+qm status &quot;$ID_LAB&quot;
+pvesm status
+</code></pre>
+<p>Si el VMID no corresponde al activo aprobado o el pool presenta errores, detener el procedimiento. Las pruebas de este proyecto se realizan sobre VMs desechables.</p>
+<h2 id="3-detener-la-vm">3. Detener la VM</h2>
+<p>Coordinar la parada de la aplicación y solicitar un apagado limpio. Validar el resultado antes del retorno:</p>
+<pre><code class="language-bash">qm shutdown &quot;$ID_LAB&quot; --timeout 180 --forceStop 0
+qm status &quot;$ID_LAB&quot;
+</code></pre>
+<p>Un timeout no autoriza un apagado forzado. Evaluar primero los procesos pendientes y la consistencia de datos. Conservar el registro de la incidencia y las evidencias antes de perder los cambios posteriores al snapshot.</p>
+<h2 id="4-restaurar-con-una-guarda-explicita">4. Restaurar con una guarda explícita</h2>
+<p>La variable de autorización inicia desactivada. Solo se cambia tras aprobar la VM y el punto exactos. La comprobación del estado evita restaurar mientras la VM sigue encendida; no sustituye la revisión del alcance.</p>
+<pre><code class="language-bash">AUTORIZAR_REVERSION=NO
+if [ &quot;$AUTORIZAR_REVERSION&quot; = SI ] &amp;&amp; [ &quot;$(qm status &quot;$ID_LAB&quot;)&quot; = 'status: stopped' ]; then
+  qm rollback &quot;$ID_LAB&quot; &quot;$SNAPSHOT_LAB&quot;
+else
+  echo 'ABORTADO: falta autorización o la VM continúa encendida'
+fi
+</code></pre>
+<p>Después de una restauración exitosa, ejecutar <code>qm config</code> y <code>qm status</code>, revisar el log de la tarea y arrancar deliberadamente con <code>qm start "$ID_LAB"</code>. No encender simultáneamente otra copia que conserve las mismas IP, identidades o servicios.</p>
+<h2 id="5-validar-y-cerrar">5. Validar y cerrar</h2>
+<p>Comprobar consola, IP, reloj, resolución de nombres utilizada por la aplicación, servicios, certificados y estado de los datos. Ejecutar el postcheck específico de la aplicación. Para P003, contrastar la lista de paquetes y el kernel con la evidencia anterior al parcheo; el retorno de un disco no prueba por sí solo que el proceso de negocio funcione.</p>
+<p>Registrar los tiempos reales, el trabajo AAP relacionado, el snapshot elegido y la validación funcional. Mantener el respaldo previo hasta completar la aceptación. No borrar snapshots ni discos como parte del cierre automático.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

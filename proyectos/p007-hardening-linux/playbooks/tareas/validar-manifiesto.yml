@@ -1,0 +1,20 @@
+---
+- name: Validar identidad y alcance de la reversión
+  ansible.builtin.assert:
+    that:
+      - p007_manifiesto.esquema == 1
+      - p007_manifiesto.activo == inventory_hostname
+      - p007_manifiesto.cambio_id == p007_cambio_id
+      - p007_manifiesto.archivo_existia is boolean
+      - >-
+        p007_manifiesto.valores | map(attribute='clave') | sort | list ==
+        ['fs.protected_hardlinks', 'fs.protected_symlinks', 'kernel.dmesg_restrict', 'kernel.kptr_restrict']
+    fail_msg: El manifiesto no corresponde al activo, cambio o conjunto de parámetros permitido.
+
+- name: Validar valores del estado anterior
+  ansible.builtin.assert:
+    that:
+      - item.valor is match('^[0-9]{1,2}$')
+  loop: "{{ p007_manifiesto.valores }}"
+  loop_control:
+    label: "{{ item.clave }}"

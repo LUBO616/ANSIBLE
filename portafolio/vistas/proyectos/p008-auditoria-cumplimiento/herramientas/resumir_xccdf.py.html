@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>resumir_xccdf.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p008-auditoria-cumplimiento/herramientas/resumir_xccdf.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>resumir_xccdf.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Resume resultados XCCDF sin convertirlos en una declaración de certificación.&quot;&quot;&quot;
+from __future__ import annotations
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+RESULTADOS = {
+    &quot;pass&quot;, &quot;fail&quot;, &quot;error&quot;, &quot;unknown&quot;, &quot;notapplicable&quot;, &quot;notchecked&quot;,
+    &quot;notselected&quot;, &quot;informational&quot;, &quot;fixed&quot;,
+}
+
+
+def local_name(tag: str) -&gt; str:
+    return tag.rsplit(&quot;}&quot;, 1)[-1]
+
+
+def resumir(xml: str, result_id: str | None = None) -&gt; dict:
+    if &quot;&lt;!DOCTYPE&quot; in xml.upper() or &quot;&lt;!ENTITY&quot; in xml.upper():
+        raise ValueError(&quot;No se aceptan DTD ni entidades en las evidencias XCCDF&quot;)
+    raiz = ET.fromstring(xml)
+    tests = [n for n in raiz.iter() if local_name(n.tag) == &quot;TestResult&quot;]
+    if result_id is not None:
+        tests = [n for n in tests if n.attrib.get(&quot;id&quot;) == result_id]
+    if len(tests) != 1:
+        raise ValueError(&quot;Se requiere exactamente un TestResult; use --result-id para seleccionar&quot;)
+    test = tests[0]
+    conteo: Counter[str] = Counter()
+    reglas: set[str] = set()
+    for regla in test:
+        if local_name(regla.tag) != &quot;rule-result&quot;:
+            continue
+        identificador = regla.attrib.get(&quot;idref&quot;, &quot;&quot;)
+        instancia = tuple((n.attrib.get(&quot;context&quot;, &quot;&quot;), n.text or &quot;&quot;) for n in regla if local_name(n.tag) == &quot;instance&quot;)
+        identidad = identificador + repr(instancia)
+        if not identificador or identidad in reglas:
+            raise ValueError(&quot;Regla sin idref o instancia de resultado duplicada&quot;)
+        reglas.add(identidad)
+        valores = [(n.text or &quot;&quot;).strip() for n in regla if local_name(n.tag) == &quot;result&quot;]
+        if len(valores) != 1 or valores[0] not in RESULTADOS:
+            raise ValueError(&quot;Resultado XCCDF ausente, duplicado o desconocido&quot;)
+        conteo[valores[0]] += 1
+    if not conteo:
+        raise ValueError(&quot;No hay resultados de reglas en el TestResult seleccionado&quot;)
+    return {
+        &quot;esquema&quot;: 1,
+        &quot;resultado_id&quot;: test.attrib.get(&quot;id&quot;, &quot;&quot;),
+        &quot;inicio&quot;: test.attrib.get(&quot;start-time&quot;, &quot;&quot;),
+        &quot;fin&quot;: test.attrib.get(&quot;end-time&quot;, &quot;&quot;),
+        &quot;reglas_evaluadas_y_excluidas&quot;: sum(conteo.values()),
+        &quot;conteo_por_resultado&quot;: dict(sorted(conteo.items())),
+        &quot;hallazgos_fail&quot;: conteo.get(&quot;fail&quot;, 0),
+        &quot;errores_y_desconocidos&quot;: conteo.get(&quot;error&quot;, 0) + conteo.get(&quot;unknown&quot;, 0),
+        &quot;certificacion_de_cumplimiento&quot;: False,
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(&quot;archivo&quot;, type=Path)
+    parser.add_argument(&quot;--result-id&quot;)
+    args = parser.parse_args()
+    try:
+        if args.archivo.stat().st_size &gt; 128 * 1024 * 1024:
+            raise ValueError(&quot;El archivo supera el límite de 128 MiB&quot;)
+        resultado = resumir(args.archivo.read_text(encoding=&quot;utf-8&quot;), args.result_id)
+    except (ValueError, OSError, ET.ParseError) as exc:
+        print(f&quot;ERROR: {exc}&quot;, file=sys.stderr)
+        return 2
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == &quot;__main__&quot;:
+    raise SystemExit(main())
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

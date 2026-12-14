@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>02-parcheo-seguridad.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/playbooks/02-parcheo-seguridad.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>02-parcheo-seguridad.yml</h1><pre class="codigo-fuente"><code>---
+- name: P003 | Aplicar únicamente la transacción aprobada
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar ambiente
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+
+    - name: Validar lote
+      ansible.builtin.import_tasks: tareas/guardas-lote.yml
+
+    - name: Validar autorización
+      ansible.builtin.import_tasks: tareas/guardas-cambio.yml
+
+    - name: Verificar salud antes de cambiar paquetes
+      ansible.builtin.import_tasks: tareas/salud.yml
+  tasks:
+    - name: Preparar herramienta de verificación
+      ansible.builtin.import_tasks: tareas/desplegar-herramienta.yml
+
+    - name: Aplicar el lote local con verificación GPG y de transacción
+      ansible.builtin.command:
+        cmd: &gt;-
+          /usr/bin/python3 /var/lib/p003/bin/lote.py aplicar
+          --archivo {{ p003_lote_archivo | quote }}
+          --sha256 {{ p003_lote_sha256 | quote }}
+          --lote {{ p003_lote_id | quote }}
+          --ambiente {{ ambiente | quote }}
+          --cambio {{ id_cambio | quote }}
+          --revision {{ revision_esperada | quote }}
+          --snapshot {{ p003_snapshot_previo | quote }}
+          --aprobacion-dev {{ (aprobacion_dev | default(&#x27;&#x27;)) | quote }}
+          --autorizar
+      register: p003_aplicacion
+      changed_when: p003_aplicacion.rc == 0 and (p003_aplicacion.stdout | from_json).cambiado
+
+    - name: Crear directorio de evidencia local
+      ansible.builtin.file:
+        path: /var/lib/p003/evidencias
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0700&#x27;
+
+    - name: Conservar recibo de la aplicación
+      ansible.builtin.copy:
+        content: &quot;{{ p003_aplicacion.stdout | from_json | to_nice_json }}\n&quot;
+        dest: &quot;/var/lib/p003/evidencias/{{ id_cambio }}-{{ ansible_date_time.epoch }}.json&quot;
+        owner: root
+        group: root
+        mode: &#x27;0600&#x27;
+
+    - name: Publicar identificadores del resultado
+      ansible.builtin.debug:
+        msg: &quot;{{ p003_aplicacion.stdout | from_json }}&quot;
+
+    - name: Publicar evidencia material para la promoción
+      ansible.builtin.set_stats:
+        data:
+          p003_evidencia:
+            etapa: aplicacion
+            ambiente: &quot;{{ ambiente }}&quot;
+            id_cambio: &quot;{{ id_cambio }}&quot;
+            revision: &quot;{{ revision_esperada }}&quot;
+            lote: &quot;{{ p003_lote_id }}&quot;
+            sha256: &quot;{{ p003_lote_sha256 }}&quot;
+            host: &quot;{{ inventory_hostname }}&quot;
+            huella_rpm: &quot;{{ (p003_aplicacion.stdout | from_json).huella_rpm }}&quot;
+        per_host: false
+        aggregate: false
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

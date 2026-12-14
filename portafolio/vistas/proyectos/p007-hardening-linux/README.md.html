@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P007 · Endurecimiento Linux de alcance controlado · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p007-hardening-linux/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p007-endurecimiento-linux-de-alcance-controlado">P007 · Endurecimiento Linux de alcance controlado</h1>
+<p><strong>Estado:</strong> implementación de referencia; aplicación y retorno pendientes en laboratorio.</p>
+<h2 id="alcance">Alcance</h2>
+<p>El proyecto separa una auditoría de SSH, SELinux y firewalld de una modificación limitada a cuatro parámetros del kernel:</p>
+<table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Valor</th>
+<th>Propósito</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kernel.kptr_restrict</code></td>
+<td><code>2</code></td>
+<td>Restringir exposición de direcciones del kernel.</td>
+</tr>
+<tr>
+<td><code>kernel.dmesg_restrict</code></td>
+<td><code>1</code></td>
+<td>Restringir acceso no privilegiado al registro del kernel.</td>
+</tr>
+<tr>
+<td><code>fs.protected_hardlinks</code></td>
+<td><code>1</code></td>
+<td>Aplicar protecciones sobre creación de enlaces duros.</td>
+</tr>
+<tr>
+<td><code>fs.protected_symlinks</code></td>
+<td><code>1</code></td>
+<td>Aplicar protecciones sobre seguimiento de enlaces en directorios compartidos.</td>
+</tr>
+</tbody>
+</table>
+<p>Estos controles reducen una parte de la superficie del sistema. No constituyen un perfil CIS completo ni acreditan cumplimiento. El proyecto conserva la política actual de SSH, SELinux y firewall; su revisión es informativa. Una modificación de acceso remoto requiere un cambio independiente con consola disponible y una segunda sesión de verificación.</p>
+<h2 id="requisitos">Requisitos</h2>
+<p>Linux de la familia Red Hat, <code>sysctl</code>, <code>sshd</code>, Python 3, SSH, sudo y SELinux en modo enforcing. Los cuatro parámetros deben existir. Las evidencias de retorno se guardan en <code>/var/lib/ansible-lab/p007/&lt;cambio_id&gt;/estado-anterior.json</code> con permisos <code>0600</code> dentro de un directorio <code>0700</code>.</p>
+<p>La consulta de parámetros puede realizarse antes de aprobar el cambio:</p>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/auditar.yml --limit nodo_dev
+</code></pre>
+<h2 id="aplicacion">Aplicación</h2>
+<p>Copiar <code>variables/ejemplo.yml</code> a un archivo privado y asignar un identificador de cambio único. <code>autorizar_cambios</code> debe ser un booleano YAML; el texto <code>"true"</code> no se acepta como autorización.</p>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/aplicar.yml --limit nodo_dev -e @/ruta/privada/p007.yml -e '{&quot;autorizar_cambios&quot;: true}' --check --diff
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/aplicar.yml --limit nodo_dev -e @/ruta/privada/p007.yml -e '{&quot;autorizar_cambios&quot;: true}'
+</code></pre>
+<p>Antes de escribir, el playbook captura los valores efectivos y el archivo anterior. No permite sobrescribir el respaldo de un identificador ya utilizado. La aplicación se limita a <code>90-ansible-lab.conf</code>; no carga todos los archivos de <code>sysctl.d</code>. Si la aplicación o el postcheck falla, intenta restablecer el estado capturado y deja el trabajo fallido para revisión.</p>
+<p>Un cambio de parámetros puede afectar herramientas de diagnóstico que dependan de permisos anteriores. La prueba debe incluir tanto el comportamiento esperado como las herramientas de operación utilizadas en el laboratorio.</p>
+<h2 id="reversion">Reversión</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/revertir.yml --limit nodo_dev -e @/ruta/privada/p007.yml -e '{&quot;autorizar_cambios&quot;: true}'
+</code></pre>
+<p>El manifiesto debe corresponder al mismo activo y cambio. Se recupera el archivo previo, o se elimina el archivo del proyecto si antes no existía; después se restituyen únicamente los cuatro valores capturados. No se eliminan los manifiestos para conservar trazabilidad.</p>
+<h2 id="aap-y-validacion">AAP y validación</h2>
+<p>Crear tres plantillas: auditar, aplicar y revertir. Las dos últimas requieren aprobación, credencial sudo, inventario acotado y revisión SCM fija. Ejecutar en DEV antes de QA. Registrar valores anteriores, posteriores y restaurados, resultado funcional y trabajo AAP. Probar también el rechazo de una ejecución sin autorización y el rechazo de un identificador de cambio repetido.</p>
+<p>La precedencia de archivos <code>sysctl.d</code> puede producir otros valores tras reiniciar. Revisar las configuraciones de mayor prioridad y validar la persistencia durante una ventana de reinicio aprobada; este proyecto no reinicia el sistema.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://www.kernel.org/doc/html/latest/admin-guide/sysctl/kernel.html">Linux: parámetros de kernel</a>.</li>
+<li><a href="https://www.kernel.org/doc/html/latest/admin-guide/sysctl/fs.html">Linux: parámetros de sistemas de archivos</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_blocks.html">Ansible: bloques y recuperación de errores</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

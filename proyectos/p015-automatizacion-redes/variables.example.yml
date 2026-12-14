@@ -1,0 +1,3 @@
+---
+api_estado_url: https://192.0.2.15/api/health
+codigo_esperado: 200

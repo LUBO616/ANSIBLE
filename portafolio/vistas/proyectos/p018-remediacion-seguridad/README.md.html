@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P018 · Remediación puntual de seguridad · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p018-remediacion-seguridad/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p018-remediacion-puntual-de-seguridad">P018 · Remediación puntual de seguridad</h1>
+<p>Ciclo de auditoría, corrección y reversión de permisos en dos archivos de configuración Linux. La política es explícita y acotada; no se ejecutan remediaciones masivas generadas por un perfil de cumplimiento.</p>
+<p><strong>Estado:</strong> implementación de referencia; validación sobre una VM descartable pendiente.</p>
+<h2 id="politica-de-laboratorio">Política de laboratorio</h2>
+<table>
+<thead>
+<tr>
+<th>Archivo</th>
+<th>Propiedad esperada</th>
+<th>Modo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>/etc/ssh/sshd_config</td>
+<td>root:root</td>
+<td>0600</td>
+</tr>
+<tr>
+<td>/etc/crontab</td>
+<td>root:root</td>
+<td>0644</td>
+</tr>
+</tbody>
+</table>
+<p>Ambos deben existir como archivos regulares, sin enlaces. Una instalación sin crontab requiere revisar el alcance antes de usar este proyecto; el playbook no instala cron para satisfacer la política.</p>
+<p>Esta política local no equivale a una certificación CIS, STIG u OpenSCAP. P008 produce la auditoría de cumplimiento; aquí se remedia un conjunto concreto después de evaluar su impacto.</p>
+<h2 id="ejecucion">Ejecución</h2>
+<p>Usar una credencial Machine con sudo. Todos los comandos se ejecutan desde esta carpeta:</p>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/01-auditar.yml --ask-become-pass
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/02-corregir.yml --ask-become-pass -e '{&quot;autorizar_cambios&quot;:true,&quot;id_cambio&quot;:&quot;LAB-P018-001&quot;}'
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/01-auditar.yml --ask-become-pass
+</code></pre>
+<p>En AAP, crear plantillas separadas de auditoría, corrección y reversión. La corrección utiliza serial=1 y detiene la ejecución en caso de error. El permiso de ejecutar la plantilla de corrección pertenece al operador del cambio; auditoría puede asignarse a un rol de consulta.</p>
+<h2 id="captura-y-reversion">Captura y reversión</h2>
+<p>Antes de cambiar se conservan modo, UID, GID y SHA256 en /var/lib/ansible-lab/p018/previo.json, propiedad root y modo 0600. La primera captura se mantiene durante todo el ejercicio. Si cambia el contenido de un archivo, el proyecto exige revisión en vez de restaurar permisos contra una versión diferente.</p>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/03-revertir.yml --ask-become-pass -e '{&quot;autorizar_cambios&quot;:true,&quot;autorizar_reversion&quot;:true}'
+</code></pre>
+<p>La reversión puede recuperar permisos menos restrictivos; requiere aprobación específica. El registro no se elimina automáticamente. Para iniciar otro ejercicio, archivar ese registro después de verificar la línea base deseada.</p>
+<h2 id="validacion">Validación</h2>
+<p>Comprobar modos y propietarios, acceso administrativo, contenido SHA256 sin cambios y segunda aplicación sin cambios de permisos. No se reinicia sshd ni cron y no se edita su configuración. El mecanismo rescue intenta volver al estado inmediatamente anterior si falla la corrección, pero su resultado también debe revisarse: un error de almacenamiento puede impedir la propia reversión.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/stat_module.html">Ansible stat: metadatos, enlaces y sumas</a>.</li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/file_module.html">Ansible file: propietarios y permisos</a>.</li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html">Ansible: manejo de errores en bloques</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

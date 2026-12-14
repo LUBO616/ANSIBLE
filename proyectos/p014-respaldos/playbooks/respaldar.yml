@@ -1,0 +1,29 @@
+---
+- name: P014 | Planear o crear una copia verificable
+  hosts: laboratorio
+  gather_facts: false
+  become: false
+  serial: 1
+  tasks:
+    - name: Validar operacion y autorizacion
+      ansible.builtin.assert:
+        that:
+          - operacion_respaldo | default('plan') in ['plan', 'crear']
+          - operacion_respaldo | default('plan') != 'crear' or autorizar_cambios | default(false) is sameas
+            true
+          - origenes_respaldo | length > 0
+          - destino_respaldo is match('^/')
+    - name: Ejecutar herramienta de archivos
+      ansible.builtin.script:
+        cmd: >-
+          ../herramientas/respaldo.py {{ operacion_respaldo | default('plan') }} {% for origen in origenes_respaldo
+          %} --origen {{ origen | quote }} {% endfor %} --destino {{ destino_respaldo | quote }} {{ '--autorizar-cambios'
+          if operacion_respaldo | default('plan') == 'crear' else '' }}
+        executable: python3
+      register: p014_resultado
+      changed_when: operacion_respaldo | default('plan') == 'crear'
+      when: not ansible_check_mode
+    - name: Mostrar resumen del respaldo
+      ansible.builtin.debug:
+        msg: '{{ p014_resultado.stdout | from_json }}'
+      when: not ansible_check_mode

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inventarios · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / inventarios/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="inventarios">Inventarios</h1>
+<p>Los archivos de <code>ejemplo/</code> utilizan direcciones reservadas para documentación. Se adaptan en una copia privada, excluida de Git. Las IP y credenciales del laboratorio se administran en AAP o en <code>inventarios/privado/</code>.</p>
+<pre><code class="language-bash">mkdir -p inventarios/privado
+cp inventarios/ejemplo/hosts.yml inventarios/privado/hosts.yml
+chmod 700 inventarios/privado
+chmod 600 inventarios/privado/hosts.yml
+ansible-inventory -i inventarios/privado/hosts.yml --graph
+</code></pre>
+<p>Editar direcciones antes de conectar. Los grupos <code>dev</code> y <code>qa</code> permiten limitar ejecución; los proyectos pueden requerir sus propios inventarios. P003 mantiene separación explícita de ambientes y una línea base comparable para promover un lote.</p>
+<p>En AAP, crear dos inventarios independientes y asignar credenciales Machine distintas por ambiente. El directorio personal y el agente SSH del host AAP no se comparten automáticamente con el Execution Environment. Registrar las huellas SSH por un canal confiable antes de habilitar tareas. Mantener <code>host_key_checking</code> activo.</p>
+<p>Referencia: <a href="https://docs.ansible.com/ansible/latest/inventory_guide/intro_inventory.html">inventarios de Ansible</a>.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,98 @@
+---
+- name: P006 | Inspeccionar puntos de recuperación Proxmox
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files:
+    - ../variables/ejemplo.yml
+  vars:
+    p006_url: "{{ lookup('ansible.builtin.env', 'PVE_URL') }}"
+    p006_token_id: "{{ lookup('ansible.builtin.env', 'PVE_TOKEN_ID') }}"
+    p006_token_secreto: "{{ lookup('ansible.builtin.env', 'PVE_TOKEN_SECRET') }}"
+    p006_ca: "{{ lookup('ansible.builtin.env', 'PVE_CA_FILE') }}"
+  tasks:
+    - name: Validar destino de consulta
+      ansible.builtin.assert:
+        that:
+          - p006_url is match('^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$')
+          - p006_nodo is match('^[A-Za-z0-9][A-Za-z0-9-]{0,62}$')
+          - p006_vmid | type_debug == 'int'
+          - p006_vmid >= 100
+          - p006_vmid <= 999999999
+          - p006_snapshot is match('^[A-Za-z][A-Za-z0-9_-]{0,39}$')
+        fail_msg: Se requiere URL HTTPS sin ruta y un nodo, VMID y snapshot válidos.
+
+    - name: Exigir token de consulta
+      ansible.builtin.assert:
+        that:
+          - p006_token_id | length > 0
+          - p006_token_secreto | length > 0
+        fail_msg: Faltan las variables de entorno del token Proxmox.
+      no_log: true
+
+    - name: Obtener estado de la VM
+      ansible.builtin.uri:
+        url: "{{ p006_url }}/api2/json/nodes/{{ p006_nodo }}/qemu/{{ p006_vmid }}/status/current"
+        method: GET
+        headers:
+          Authorization: "PVEAPIToken={{ p006_token_id }}={{ p006_token_secreto }}"
+        validate_certs: true
+        ca_path: "{{ p006_ca if p006_ca | length > 0 else omit }}"
+        follow_redirects: none
+        use_proxy: false
+        return_content: true
+        status_code: 200
+        timeout: 20
+      register: p006_estado
+      no_log: true
+      check_mode: false
+
+    - name: Obtener catálogo de snapshots
+      ansible.builtin.uri:
+        url: "{{ p006_url }}/api2/json/nodes/{{ p006_nodo }}/qemu/{{ p006_vmid }}/snapshot"
+        method: GET
+        headers:
+          Authorization: "PVEAPIToken={{ p006_token_id }}={{ p006_token_secreto }}"
+        validate_certs: true
+        ca_path: "{{ p006_ca if p006_ca | length > 0 else omit }}"
+        follow_redirects: none
+        use_proxy: false
+        return_content: true
+        status_code: 200
+        timeout: 20
+      register: p006_snapshots
+      no_log: true
+      check_mode: false
+
+    - name: Seleccionar punto de recuperación solicitado
+      ansible.builtin.set_fact:
+        p006_punto: "{{ p006_snapshots.json.data | selectattr('name', 'equalto', p006_snapshot) | list }}"
+      no_log: true
+
+    - name: Exigir un snapshot completo con ese nombre
+      ansible.builtin.assert:
+        that:
+          - p006_punto | length == 1
+          - p006_punto[0].snapstate | default('') == ''
+        fail_msg: No se encontró un snapshot completo con el nombre solicitado.
+
+    - name: Publicar inspección sin ejecutar restauración
+      ansible.builtin.debug:
+        msg:
+          vmid: "{{ p006_vmid }}"
+          nodo: "{{ p006_nodo }}"
+          estado_vm: "{{ p006_estado.json.data.status }}"
+          snapshot: "{{ p006_snapshot }}"
+          snapshot_encontrado: true
+          restauracion_ejecutada: false
+          validacion_discos_y_respaldo: pendiente_de_revision_operativa
+
+    - name: Exponer resultado para la aprobación del workflow
+      ansible.builtin.set_stats:
+        data:
+          p006_vmid: "{{ p006_vmid }}"
+          p006_snapshot: "{{ p006_snapshot }}"
+          p006_estado_vm: "{{ p006_estado.json.data.status }}"
+          p006_snapshot_encontrado: true
+        aggregate: false

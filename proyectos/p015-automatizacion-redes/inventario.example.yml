@@ -1,0 +1,8 @@
+---
+all:
+  children:
+    laboratorio:
+      hosts:
+        red-linux-demo:
+          ansible_host: 192.0.2.15
+          ansible_user: laboratorio

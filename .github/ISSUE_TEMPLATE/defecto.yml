@@ -1,0 +1,23 @@
+---
+name: Defecto reproducible
+description: Informar un fallo con datos de laboratorio sanitizados.
+title: '[Defecto] '
+body:
+  - type: input
+    id: proyecto
+    attributes:
+      label: Proyecto y revisión de Git
+    validations:
+      required: true
+  - type: textarea
+    id: reproduccion
+    attributes:
+      label: Pasos y resultado
+      description: Incluir versiones y diferencias entre resultado esperado y observado. Excluir secretos.
+    validations:
+      required: true
+  - type: textarea
+    id: evidencia
+    attributes:
+      label: Evidencia revisada y recuperación
+      description: Adjuntar únicamente datos sintéticos o anonimizados.

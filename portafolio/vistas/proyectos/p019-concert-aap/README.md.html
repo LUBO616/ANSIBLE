@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P019 · IBM Concert y AAP · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p019-concert-aap/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p019-ibm-concert-y-aap">P019 · IBM Concert y AAP</h1>
+<p>Contrato de integración para que Concert solicite ejecuciones controladas de P003 mediante la API pública de AAP. Incluye esquema JSON, adaptador validado y guía de composición del workflow.</p>
+<p><strong>Estado:</strong> contrato y adaptador implementados; composición, exportación y ejecución del workflow en la versión instalada de Concert pendientes.</p>
+<h2 id="responsabilidades">Responsabilidades</h2>
+<p>Concert conserva la solicitud, correlación y resultado del flujo. AAP autentica, autoriza y ejecuta la automatización. Vault puede suministrar el token del conector mediante una identidad de privilegio mínimo; no se usa el token root.</p>
+<p>Los IDs permitidos se configuran en un mapa administrado. La entrada no puede elegir una plantilla arbitraria, enviar variables ansible_* ni ampliar el inventario. Los ejemplos contienen IDs de muestra y hashes vacíos: se completan con valores reales después de revisar el commit y lote.</p>
+<h2 id="preparacion-y-prueba">Preparación y prueba</h2>
+<p>Leer <a href="docs/workflow-concert.md.html">la especificación del workflow</a>. Preparar copias privadas del mapa y de la solicitud.</p>
+<pre><code class="language-bash">python3 herramientas/preparar_solicitud.py --entrada /ruta/privada/evento.json --mapa /ruta/privada/mapa.json --salida /ruta/privada/solicitud-aap.json
+python3 ../p017-cicd-aap/herramientas/aap_api.py --config /ruta/privada/solicitud-aap.json
+python3 -m unittest discover -s tests -v
+</code></pre>
+<p>El adaptador solo crea una solicitud local; no inicia trabajos. El segundo comando realiza el precheck de AAP. La ejecución autorizada utiliza P017 o los nodos HTTP equivalentes de Concert.</p>
+<h2 id="seguridad-de-la-integracion">Seguridad de la integración</h2>
+<p>La conexión sale desde el runtime de Concert, no desde el navegador del operador. Debe existir conectividad HTTPS al gateway y confianza en su CA. La credencial se limita a las plantillas requeridas. Para QA, comprobar una aprobación independiente y el resultado DEV del mismo lote; P020 aporta un ejemplo verificable.</p>
+<p>El archivo de esquema documenta campos y tipos. La validación efectiva se realiza también en Python y en los playbooks, evitando confiar únicamente en la UI.</p>
+<h2 id="recuperacion">Recuperación</h2>
+<p>Un fallo antes del POST no inicia un cambio. Después del POST, usar el job ID para determinar su estado; no asumir que un timeout significa cancelación. La reversión de hosts corresponde a P003 y la del flujo consiste en desactivar su activación y restaurar la versión exportada del workflow.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/upgrade-con_upgrade_api_changes_27">AAP 2.7: API del gateway</a>.</li>
+<li><a href="https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/develop-proc_controller_launch_job_template">AAP 2.7: lanzamiento de plantillas</a>.</li>
+<li><a href="https://www.ibm.com/docs/en/concert">IBM Concert: documentación del producto</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>validar_repositorio.py · ANSIBLE LAB</title><link rel="icon" href="../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../index.html"><img src="../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../index.html#proyectos">Proyectos</a><a href="../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../index.html">LUBO616</a> / herramientas/validar_repositorio.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>validar_repositorio.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Verifica estructura, formatos y referencias sin conectar con ningún host.&quot;&quot;&quot;
+from __future__ import annotations
+
+import ast
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import yaml
+
+RAIZ = Path(__file__).resolve().parents[1]
+OMITIR = {&quot;.git&quot;, &quot;.venv&quot;, &quot;venv&quot;, &quot;__pycache__&quot;, &quot;.ansible&quot;, &quot;.cache&quot;, &quot;salidas&quot;}
+
+
+class CargadorUnico(yaml.SafeLoader):
+    &quot;&quot;&quot;Rechaza claves repetidas que sobrescribirían valores silenciosamente.&quot;&quot;&quot;
+
+
+def mapa_unico(cargador, nodo, profundo=False):
+    resultado = {}
+    for clave_nodo, valor_nodo in nodo.value:
+        clave = cargador.construct_object(clave_nodo, deep=profundo)
+        if clave in resultado:
+            raise ValueError(f&quot;Clave YAML duplicada: {clave!r}&quot;)
+        resultado[clave] = cargador.construct_object(valor_nodo, deep=profundo)
+    return resultado
+
+
+CargadorUnico.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapa_unico)
+
+
+def archivos(raiz=RAIZ):
+    for ruta in sorted(raiz.rglob(&quot;*&quot;)):
+        if ruta.is_file() and not OMITIR.intersection(ruta.relative_to(raiz).parts):
+            yield ruta
+
+
+def revisar_enlaces(ruta, texto, raiz=RAIZ):
+    errores = []
+    limpio = re.sub(r&quot;```.*?```&quot;, &quot;&quot;, texto, flags=re.S)
+    for destino in re.findall(r&quot;!?\[[^\]]*\]\(([^\s)]+)(?:\s+[^)]*)?\)&quot;, limpio):
+        destino = destino.strip(&quot;&lt;&gt;&quot;)
+        partes = urlsplit(destino)
+        if partes.scheme or partes.netloc or not partes.path:
+            continue
+        objetivo = (ruta.parent / unquote(partes.path)).resolve()
+        if not objetivo.is_relative_to(raiz.resolve()):
+            errores.append(f&quot;Referencia fuera del repositorio: {destino}&quot;)
+        elif not objetivo.exists():
+            errores.append(f&quot;Referencia inexistente: {destino}&quot;)
+    return errores
+
+
+def validar(raiz=RAIZ):
+    errores = []
+    cuentas = {&quot;yaml&quot;: 0, &quot;json&quot;: 0, &quot;python&quot;: 0, &quot;markdown&quot;: 0}
+    claves_privadas = re.compile(r&quot;-----BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY-----\s*\n&quot;)
+    token_literal = re.compile(r&quot;(?:hvs\.|github_pat_)[A-Za-z0-9_]{25,}&quot;)
+    for ruta in archivos(raiz):
+        ext = ruta.suffix.lower()
+        if ext not in {&quot;.yml&quot;, &quot;.yaml&quot;, &quot;.json&quot;, &quot;.py&quot;, &quot;.md&quot;, &quot;.cfg&quot;, &quot;.hcl&quot;, &quot;.env&quot;, &quot;.example&quot;}:
+            continue
+        relativo = ruta.relative_to(raiz)
+        try:
+            texto = ruta.read_text(encoding=&quot;utf-8&quot;)
+            if claves_privadas.search(texto) or token_literal.search(texto):
+                errores.append(f&quot;{relativo}: posible credencial literal&quot;)
+            if ext in {&quot;.yml&quot;, &quot;.yaml&quot;}:
+                list(yaml.load_all(texto, Loader=CargadorUnico))
+                cuentas[&quot;yaml&quot;] += 1
+            elif ext == &quot;.json&quot;:
+                json.loads(texto)
+                cuentas[&quot;json&quot;] += 1
+            elif ext == &quot;.py&quot;:
+                ast.parse(texto, filename=str(relativo))
+                cuentas[&quot;python&quot;] += 1
+            elif ext == &quot;.md&quot;:
+                cuentas[&quot;markdown&quot;] += 1
+                errores.extend(f&quot;{relativo}: {e}&quot; for e in revisar_enlaces(ruta, texto, raiz))
+        except (ValueError, SyntaxError, yaml.YAMLError, UnicodeError) as exc:
+            errores.append(f&quot;{relativo}: {exc}&quot;)
+    try:
+        catalogo = json.loads((raiz / &quot;catalogo.json&quot;).read_text())
+        proyectos = catalogo[&quot;proyectos&quot;]
+        ids = [p[&quot;id&quot;] for p in proyectos]
+        if ids != [f&quot;P{i:03d}&quot; for i in range(1, 21)]:
+            errores.append(&quot;Catálogo: se requieren P001–P020, únicos y ordenados&quot;)
+        for proyecto in proyectos:
+            carpeta = raiz / proyecto[&quot;ruta&quot;]
+            if not (carpeta / &quot;README.md&quot;).is_file():
+                errores.append(f&quot;{proyecto[&#x27;id&#x27;]}: falta README&quot;)
+            if not any(carpeta.rglob(&quot;*.yml&quot;)) and not any(carpeta.rglob(&quot;*.py&quot;)):
+                errores.append(f&quot;{proyecto[&#x27;id&#x27;]}: falta una implementación&quot;)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        errores.append(f&quot;Catálogo inválido: {exc}&quot;)
+    return cuentas, errores
+
+
+def main():
+    cuentas, errores = validar()
+    print(json.dumps({&quot;archivos_verificados&quot;: cuentas, &quot;errores&quot;: len(errores)}, ensure_ascii=False))
+    for error in errores:
+        print(error, file=sys.stderr)
+    return 1 if errores else 0
+
+
+if __name__ == &quot;__main__&quot;:
+    sys.exit(main())
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

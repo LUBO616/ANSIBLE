@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>pipeline.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p020-orquestacion-integral/contrato/pipeline.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>pipeline.yml</h1><pre class="codigo-fuente"><code>---
+esquema: 1
+nombre: P020 - Promocion de parches con evidencia
+etapas:
+  - id: preparar
+    proyecto: P003
+    resultado: lote_inmutable_y_hash
+  - id: secretos
+    proyecto: P009
+    resultado: identidad_temporal_del_orquestador
+  - id: observar_antes
+    proyecto: P013
+    resultado: ventana_previa_conservada
+  - id: aplicar_dev
+    proyecto: P003
+    resultado: job_dev_aplicar_successful
+  - id: reinicio_dev
+    proyecto: P003
+    condicion: reinicio_necesario_y_autorizado
+    resultado: disponibilidad_restaurada
+  - id: postcheck_dev
+    proyecto: P003
+    resultado: job_dev_postcheck_successful
+  - id: aprobacion
+    responsable: operador_autorizado
+    resultado: commit_hash_jobs_y_destino_qa_firmados
+  - id: promover
+    proyecto: P020
+    resultado: mismo_lote_aplicado_en_qa
+  - id: postcheck_qa
+    proyecto: P003
+    resultado: validacion_tecnica_y_funcional
+  - id: cerrar
+    proyecto: P019
+    resultado: correlacion_concert_aap_y_evidencia_conservada
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,27 @@
+---
+- name: Recuperar archivo de configuración anterior
+  ansible.builtin.copy:
+    content: "{{ p007_manifiesto.contenido_base64 | b64decode }}"
+    dest: /etc/sysctl.d/90-ansible-lab.conf
+    owner: "{{ p007_manifiesto.uid }}"
+    group: "{{ p007_manifiesto.gid }}"
+    mode: "{{ p007_manifiesto.modo }}"
+  when: p007_manifiesto.archivo_existia
+
+- name: Retirar archivo si no existía antes del cambio
+  ansible.builtin.file:
+    path: /etc/sysctl.d/90-ansible-lab.conf
+    state: absent
+  when: not p007_manifiesto.archivo_existia
+
+- name: Restablecer únicamente los cuatro parámetros capturados
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/sysctl
+      - -w
+      - "{{ item.clave }}={{ item.valor }}"
+  loop: "{{ p007_manifiesto.valores }}"
+  loop_control:
+    label: "{{ item.clave }}"
+  changed_when: true
+  when: not ansible_check_mode

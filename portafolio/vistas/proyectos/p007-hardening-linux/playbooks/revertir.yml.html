@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>revertir.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p007-hardening-linux/playbooks/revertir.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>revertir.yml</h1><pre class="codigo-fuente"><code>---
+- name: P007 | Revertir un cambio documentado
+  hosts: laboratorio
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/ejemplo.yml
+  tasks:
+    - name: Validar autorización e identificador
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - p007_cambio_id is match(&#x27;^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$&#x27;)
+
+    - name: Leer estado anterior protegido
+      ansible.builtin.slurp:
+        src: &quot;/var/lib/ansible-lab/p007/{{ p007_cambio_id }}/estado-anterior.json&quot;
+      register: p007_registro
+      no_log: true
+
+    - name: Decodificar estado anterior
+      ansible.builtin.set_fact:
+        p007_manifiesto: &quot;{{ p007_registro.content | b64decode | from_json }}&quot;
+      no_log: true
+
+    - name: Validar manifiesto de reversión
+      ansible.builtin.import_tasks: tareas/validar-manifiesto.yml
+
+    - name: Restaurar exclusivamente parámetros y archivo del proyecto
+      ansible.builtin.import_tasks: tareas/restaurar.yml
+
+    - name: Consultar estado efectivo restaurado
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, &quot;{{ item.clave }}&quot;]
+      loop: &quot;{{ p007_manifiesto.valores }}&quot;
+      register: p007_restaurados
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Confirmar retorno de cada parámetro
+      ansible.builtin.assert:
+        that:
+          - item.stdout | trim == item.item.valor
+      loop: &quot;{{ p007_restaurados.results }}&quot;
+      loop_control:
+        label: &quot;{{ item.item.clave }}&quot;
+      when: not ansible_check_mode
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

@@ -1,0 +1,8 @@
+---
+all:
+  children:
+    laboratorio:
+      hosts:
+        nodo-demo:
+          ansible_host: 192.0.2.11
+          ansible_user: laboratorio

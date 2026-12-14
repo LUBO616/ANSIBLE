@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>configurar.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p002-configuracion-base/playbooks/configurar.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>configurar.yml</h1><pre class="codigo-fuente"><code>---
+- name: P002 | Mantener identificación administrada del sistema
+  hosts: laboratorio
+  gather_facts: true
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    autorizar_cambios: false
+    p002_estado: present
+  pre_tasks:
+    - name: Validar autorización y alcance
+      ansible.builtin.assert:
+        that:
+          - autorizar_cambios is boolean
+          - autorizar_cambios
+          - p002_estado in [&#x27;present&#x27;, &#x27;absent&#x27;]
+          - ansible_facts.os_family == &#x27;RedHat&#x27;
+          - p002_ambiente is defined
+          - p002_ambiente in [&#x27;dev&#x27;, &#x27;qa&#x27;, &#x27;laboratorio&#x27;]
+          - p002_identificador_activo is defined
+          - p002_identificador_activo is match(&#x27;^[A-Za-z0-9_.-]{1,80}$&#x27;)
+          - p002_responsable is defined
+          - p002_responsable | length &gt; 0
+          - p002_responsable | length &lt;= 100
+        fail_msg: Se requiere autorización booleana, un activo de laboratorio y las variables de identificación.
+
+    - name: Inspeccionar las rutas reservadas por el proyecto
+      ansible.builtin.stat:
+        path: &quot;{{ item }}&quot;
+        follow: false
+      loop:
+        - /etc/motd.d/90-ansible-lab
+        - /etc/ansible/facts.d/ansible_lab.fact
+      register: p002_archivos
+
+    - name: Rechazar enlaces y archivos especiales
+      ansible.builtin.assert:
+        that:
+          - not item.stat.exists or item.stat.isreg | default(false)
+          - not item.stat.islnk | default(false)
+      loop: &quot;{{ p002_archivos.results }}&quot;
+      loop_control:
+        label: &quot;{{ item.item }}&quot;
+
+    - name: Leer marcas de propiedad de archivos existentes
+      ansible.builtin.slurp:
+        src: &quot;{{ item.item }}&quot;
+      loop: &quot;{{ p002_archivos.results }}&quot;
+      loop_control:
+        label: &quot;{{ item.item }}&quot;
+      when: item.stat.exists
+      register: p002_contenidos
+      no_log: true
+
+    - name: Exigir propiedad del proyecto antes de reemplazar o retirar
+      ansible.builtin.assert:
+        that:
+          - &quot;&#x27;ANSIBLE/P002&#x27; in (item.content | b64decode)&quot;
+        fail_msg: Existe contenido ajeno en una ruta reservada. Respaldarlo y resolver la propiedad antes de continuar.
+      loop: &quot;{{ p002_contenidos.results }}&quot;
+      when: not item.skipped | default(false)
+      no_log: true
+  tasks:
+    - name: Crear directorios de configuración aditiva
+      ansible.builtin.file:
+        path: &quot;{{ item }}&quot;
+        state: directory
+        owner: root
+        group: root
+        mode: &#x27;0755&#x27;
+      loop:
+        - /etc/motd.d
+        - /etc/ansible/facts.d
+      when: p002_estado == &#x27;present&#x27;
+
+    - name: Publicar aviso de acceso del laboratorio
+      ansible.builtin.copy:
+        dest: /etc/motd.d/90-ansible-lab
+        owner: root
+        group: root
+        mode: &#x27;0644&#x27;
+        content: |
+          ANSIBLE/P002 · Activo administrado
+          Acceso exclusivo para actividades autorizadas de laboratorio.
+          Activo: {{ p002_identificador_activo }}
+          Ambiente: {{ p002_ambiente }}
+          Responsable: {{ p002_responsable }}
+      when: p002_estado == &#x27;present&#x27;
+
+    - name: Publicar hechos locales en formato JSON no ejecutable
+      ansible.builtin.copy:
+        dest: /etc/ansible/facts.d/ansible_lab.fact
+        owner: root
+        group: root
+        mode: &#x27;0644&#x27;
+        content: &gt;-
+          {{ {&#x27;esquema&#x27;: 1, &#x27;gestion&#x27;: &#x27;ANSIBLE/P002&#x27;, &#x27;activo&#x27;: p002_identificador_activo,
+              &#x27;ambiente&#x27;: p002_ambiente, &#x27;responsable&#x27;: p002_responsable}
+             | to_nice_json }}
+      when: p002_estado == &#x27;present&#x27;
+
+    - name: Retirar únicamente los archivos administrados por P002
+      ansible.builtin.file:
+        path: &quot;{{ item }}&quot;
+        state: absent
+      loop:
+        - /etc/motd.d/90-ansible-lab
+        - /etc/ansible/facts.d/ansible_lab.fact
+      when: p002_estado == &#x27;absent&#x27;
+
+    - name: Recargar los hechos locales
+      ansible.builtin.setup:
+        gather_subset:
+          - &#x27;!all&#x27;
+          - &#x27;!min&#x27;
+          - local
+      when: not ansible_check_mode
+
+    - name: Verificar identificación publicada
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.ansible_local.ansible_lab.activo == p002_identificador_activo
+          - ansible_facts.ansible_local.ansible_lab.ambiente == p002_ambiente
+      when:
+        - p002_estado == &#x27;present&#x27;
+        - not ansible_check_mode
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

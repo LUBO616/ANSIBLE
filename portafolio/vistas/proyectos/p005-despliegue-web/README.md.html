@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P005 · Despliegue de aplicación web con liberaciones · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p005-despliegue-web/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p005-despliegue-de-aplicacion-web-con-liberaciones">P005 · Despliegue de aplicación web con liberaciones</h1>
+<p><strong>Estado:</strong> implementación de referencia; pruebas de despliegue y retorno en laboratorio pendientes.</p>
+<h2 id="objetivo">Objetivo</h2>
+<p>Demostrar una liberación verificable con un directorio por versión, un enlace <code>current</code>, una unidad systemd dedicada y una prueba HTTP. El contenido se conserva bajo <code>/srv/ansible-lab-web/releases/</code>. Si falla el postcheck, el playbook recupera el enlace anterior y reinicia el servicio. En la primera liberación fallida, detiene el servicio y retira el enlace.</p>
+<p>La aplicación es una página estática servida por <code>python3 -m http.server</code>, adecuada para el ejercicio. El servidor de Python no representa una arquitectura de publicación productiva. Un despliegue real requiere un servidor o contenedor apropiado, TLS, autenticación y controles de exposición.</p>
+<h2 id="arquitectura">Arquitectura</h2>
+<pre><code class="language-mermaid">flowchart TD
+  A[Revisión Git fija] --&gt; B[Versión inmutable]
+  B --&gt; C[Enlace current]
+  C --&gt; D[Servicio systemd]
+  D --&gt; E{HTTP y marcador válidos}
+  E --&gt;|Sí| F[Liberación aceptada]
+  E --&gt;|No| G[Recuperar enlace anterior]
+</code></pre>
+<h2 id="requisitos-y-variables">Requisitos y variables</h2>
+<p>Linux con systemd, <code>/usr/bin/python3</code>, SSH y <code>sudo</code>. No se instalan paquetes. Se reservan <code>/srv/ansible-lab-web</code> y la unidad <code>ansible-lab-web.service</code> para el proyecto. Si la unidad existente tiene otro contenido, el playbook aborta.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Valor inicial</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>autorizar_cambios</code></td>
+<td><code>false</code></td>
+<td>Autorización booleana de despliegue o reversión.</td>
+</tr>
+<tr>
+<td><code>p005_release</code></td>
+<td><code>v1.0.0</code></td>
+<td>Identificador inmutable del contenido.</td>
+</tr>
+<tr>
+<td><code>p005_bind</code></td>
+<td><code>127.0.0.1</code></td>
+<td>Interfaz del servidor.</td>
+</tr>
+<tr>
+<td><code>p005_puerto</code></td>
+<td><code>8088</code></td>
+<td>Puerto no privilegiado.</td>
+</tr>
+<tr>
+<td><code>p005_exponer_red</code></td>
+<td><code>false</code></td>
+<td>Autorización adicional si el bind es <code>0.0.0.0</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>La red queda local al nodo por defecto. Para observar la página desde el equipo de administración se puede usar un túnel SSH al puerto configurado. El proyecto no agrega reglas al firewall. SELinux se mantiene en su estado original.</p>
+<h2 id="aplicacion-y-validacion">Aplicación y validación</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/desplegar.yml --limit web_dev -e @/ruta/privada/p005.yml -e '{&quot;autorizar_cambios&quot;: true}' --check --diff
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/desplegar.yml --limit web_dev -e @/ruta/privada/p005.yml -e '{&quot;autorizar_cambios&quot;: true}'
+</code></pre>
+<p>El postcheck exige HTTP 200 y un marcador que contiene la versión solicitada. El SHA256 del contenido queda como artefacto del trabajo. El modo <code>--check</code> omite el inicio del servicio y el postcheck, por lo que solo anticipa los cambios de archivos.</p>
+<p>Para una segunda versión, cambiar <code>p005_release</code>. Una versión ya existente con otro SHA256 se rechaza. En la repetición de una versión idéntica, no se cambia el enlace ni se reinicia el servicio innecesariamente. Un cambio de puerto o bind se trata como modificación de infraestructura independiente y no se mezcla con la liberación de contenido.</p>
+<h2 id="reversion-deliberada">Reversión deliberada</h2>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/revertir.yml --limit web_dev -e @/ruta/privada/p005.yml -e '{&quot;autorizar_cambios&quot;: true, &quot;p005_version_reversion&quot;: &quot;v1.0.0&quot;}'
+</code></pre>
+<p>Se valida que la versión anterior exista antes de modificar el enlace. El trabajo comprueba el marcador de retorno. El contenido de liberaciones anteriores no se elimina automáticamente: la retención se aplica después de una ventana de aceptación.</p>
+<h2 id="aap-y-aceptacion">AAP y aceptación</h2>
+<p>Crear plantillas separadas de desplegar y revertir, con inventario DEV, credencial sudo y revisión SCM fija. Tras probar una liberación y su retorno en DEV, promover la misma revisión y versión a QA. Criterios: servicio activo, respuesta 200, versión correcta, SHA256 registrado y retorno a la liberación anterior comprobado. Conservar el identificador del trabajo y los tiempos medidos; no presentar el funcionamiento del playbook como evidencia de haber ejecutado el laboratorio.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.python.org/3/library/http.server.html">Python: limitaciones de http.server</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/systemd_service_module.html">Ansible: gestión de systemd</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_blocks.html">Ansible: manejo de errores con block y rescue</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

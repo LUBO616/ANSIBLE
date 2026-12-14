@@ -1,0 +1,29 @@
+---
+name: P010 - Vault AppRole PKI
+kind: cloud
+inputs:
+  fields:
+    - id: direccion
+      type: string
+      label: Dirección HTTPS de Vault
+    - id: role_id
+      type: string
+      label: RoleID de firma PKI
+      secret: true
+    - id: secret_id
+      type: string
+      label: SecretID de un uso
+      secret: true
+    - id: ca_pem
+      type: string
+      label: Certificado CA PEM del transporte HTTPS
+      multiline: true
+  required: [direccion, role_id, secret_id, ca_pem]
+injectors:
+  env:
+    VAULT_ADDR: '{{ direccion }}'
+    VAULT_ROLE_ID: '{{ role_id }}'
+    VAULT_SECRET_ID: '{{ secret_id }}'
+    VAULT_CACERT: '{{ tower.filename }}'
+  file:
+    template: '{{ ca_pem }}'

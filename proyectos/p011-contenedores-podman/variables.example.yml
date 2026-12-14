@@ -1,0 +1,5 @@
+---
+autorizar_cambios: false
+imagen_referencia: ''
+puerto_local: 8088
+puerto_contenedor: 8080

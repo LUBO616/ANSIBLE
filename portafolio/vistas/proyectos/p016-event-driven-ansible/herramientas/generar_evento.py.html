@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>generar_evento.py · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p016-event-driven-ansible/herramientas/generar_evento.py</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>generar_evento.py</h1><pre class="codigo-fuente"><code>#!/usr/bin/env python3
+&quot;&quot;&quot;Crear un evento sintetico firmado en un archivo nuevo y privado.&quot;&quot;&quot;
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import time
+import uuid
+spec = importlib.util.spec_from_file_location(&quot;eventos_locales&quot;, Path(__file__).parents[1] / &quot;fuentes/eventos_locales.py&quot;)
+fuente = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fuente)
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument(&quot;--salida&quot;, required=True, type=Path)
+a = p.parse_args()
+if not a.salida.is_absolute() or a.salida.resolve() != a.salida:
+    raise SystemExit(&quot;La salida debe ser absoluta y no contener enlaces.&quot;)
+evento = {&quot;id&quot;: str(uuid.uuid4()), &quot;instante&quot;: int(time.time()),
+          &quot;tipo&quot;: &quot;servicio_inactivo&quot;, &quot;entorno&quot;: &quot;dev&quot;, &quot;servicio&quot;: &quot;lab-web.service&quot;}
+sobre = fuente.firmar(evento, fuente.clave_entorno())
+fd = os.open(a.salida, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, &quot;w&quot;) as f:
+    f.write(json.dumps(sobre) + &quot;\n&quot;)
+print(json.dumps({&quot;evento_id&quot;: evento[&quot;id&quot;], &quot;simulado&quot;: True}))
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

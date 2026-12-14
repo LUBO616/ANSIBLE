@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>politica.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/variables/politica.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>politica.yml</h1><pre class="codigo-fuente"><code>---
+p003_espacio_raiz_min_gib: 5
+p003_espacio_boot_min_mib: 350
+p003_servicios_criticos:
+  - sshd.service
+p003_directorio: /var/lib/p003
+p003_lote_archivo: &quot;/var/lib/p003/artefactos/{{ p003_lote_id }}.tar.gz&quot;
+p003_exigir_kernel_actual: false
+autorizar_cambios: false
+autorizar_reinicio: false
+autorizar_preparacion: false
+autorizar_descarga: false
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

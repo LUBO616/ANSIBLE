@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>consultar-api.yml · ANSIBLE LAB</title><link rel="icon" href="../../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../../index.html"><img src="../../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../../index.html#proyectos">Proyectos</a><a href="../../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../../index.html">LUBO616</a> / proyectos/p015-automatizacion-redes/playbooks/consultar-api.yml</p><div class="informe-proyecto"><span>CÓDIGO DE REFERENCIA</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1>consultar-api.yml</h1><pre class="codigo-fuente"><code>---
+- name: P015 | Verificar endpoint HTTPS de estado
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Exigir una URL de estado declarada
+      ansible.builtin.assert:
+        that:
+          - api_estado_url | default(&#x27;&#x27;) is match(&#x27;^https://[A-Za-z0-9.:-]+/[A-Za-z0-9_./-]+$&#x27;)
+          - codigo_esperado | default(200) | int in [200, 204]
+        fail_msg: Configurar un endpoint HTTPS de solo lectura y un codigo esperado valido.
+    - name: Consultar API sin seguir redirecciones
+      ansible.builtin.uri:
+        url: &#x27;{{ api_estado_url }}&#x27;
+        method: GET
+        headers: &gt;-
+          {{ {&#x27;Authorization&#x27;: &#x27;Bearer &#x27; + lookup(&#x27;ansible.builtin.env&#x27;, &#x27;RED_API_TOKEN&#x27;)} if lookup(&#x27;ansible.builtin.env&#x27;,
+          &#x27;RED_API_TOKEN&#x27;) | length &gt; 0 else {} }}
+        validate_certs: true
+        follow_redirects: none
+        unredirected_headers:
+          - Authorization
+        status_code: &#x27;{{ codigo_esperado | default(200) | int }}&#x27;
+        timeout: 15
+        return_content: false
+      register: p015_estado
+      no_log: true
+    - name: Publicar comprobacion sin cuerpo ni token
+      ansible.builtin.debug:
+        msg:
+          codigo: &#x27;{{ p015_estado.status }}&#x27;
+          segundos: &#x27;{{ p015_estado.elapsed }}&#x27;
+</code></pre></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

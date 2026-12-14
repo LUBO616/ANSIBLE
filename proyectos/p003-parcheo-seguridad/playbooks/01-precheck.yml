@@ -1,0 +1,55 @@
+---
+- name: P003 | Evaluar línea base sin modificar paquetes
+  hosts: p003_objetivos
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  vars_files:
+    - ../variables/politica.yml
+  pre_tasks:
+    - name: Validar alcance
+      ansible.builtin.import_tasks: tareas/guardas-ambiente.yml
+  tasks:
+    - name: Verificar salud del sistema
+      ansible.builtin.import_tasks: tareas/salud.yml
+
+    - name: Comprobar espacio disponible
+      ansible.builtin.assert:
+        that:
+          - >-
+            (ansible_facts.mounts | selectattr('mount', 'equalto', '/')
+            | map(attribute='size_available') | first | default(0) | int)
+            >= (p003_espacio_raiz_min_gib | int) * 1024 * 1024 * 1024
+          - >-
+            (ansible_facts.mounts | selectattr('mount', 'equalto', '/boot')
+            | map(attribute='size_available') | first | default(1073741824) | int)
+            >= (p003_espacio_boot_min_mib | int) * 1024 * 1024
+        fail_msg: "Espacio insuficiente en / o /boot."
+
+    - name: Verificar API DNF4 disponible
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "import dnf; print(dnf.__version__); assert str(dnf.__version__).split('.')[0] == '4'"
+      changed_when: false
+      check_mode: false
+
+    - name: Consultar huella del conjunto RPM instalado
+      ansible.builtin.shell: |
+        set -o pipefail
+        /usr/bin/rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | LC_ALL=C sort | /usr/bin/sha256sum
+      args:
+        executable: /bin/bash
+      register: p003_huella_precheck
+      changed_when: false
+      check_mode: false
+
+    - name: Publicar resumen de evaluación
+      ansible.builtin.debug:
+        msg:
+          ambiente: "{{ ambiente }}"
+          sistema: "{{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}"
+          kernel: "{{ ansible_facts.kernel }}"
+          huella_listado_rpm: "{{ p003_huella_precheck.stdout }}"
+          estado: "Precheck de salud completado; aún no existe un resultado de parcheo."

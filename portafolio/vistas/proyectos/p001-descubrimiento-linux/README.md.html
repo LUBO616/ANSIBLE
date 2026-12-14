@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P001 · Descubrimiento de infraestructura Linux · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p001-descubrimiento-linux/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p001-descubrimiento-de-infraestructura-linux">P001 · Descubrimiento de infraestructura Linux</h1>
+<p><strong>Estado:</strong> implementación de referencia. La ejecución integral sobre los destinos queda pendiente de validación.</p>
+<h2 id="problema-y-objetivo">Problema y objetivo</h2>
+<p>Una automatización necesita identificar el sistema que administra. Este proyecto produce un registro JSON por activo con distribución, versión, kernel, Python, memoria, procesadores, sistemas de archivos y servicios. La lista de paquetes es opcional para reducir tamaño y tiempo de consulta. No instala paquetes ni modifica la configuración del destino.</p>
+<p>El recorrido es <strong>inventario → SSH → hechos seleccionados → JSON privado en el ejecutor</strong>. La información de montajes, servicios y direcciones puede revelar detalles de infraestructura; las salidas están excluidas de Git.</p>
+<h2 id="requisitos">Requisitos</h2>
+<ul>
+<li>Ansible Core 2.16 o superior en el ejecutor; Python 3 en los destinos.</li>
+<li>Cuenta SSH con permiso de lectura de la información del sistema.</li>
+<li>Inventario del grupo <code>laboratorio</code> y huellas SSH verificadas.</li>
+<li>Espacio de escritura en el ejecutor. En AAP, un directorio del Execution Environment es temporal; debe exportarse a almacenamiento de evidencias si se necesita conservarlo.</li>
+</ul>
+<h2 id="entradas">Entradas</h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Tipo</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>p001_incluir_paquetes</code></td>
+<td>booleano</td>
+<td>Incluye el inventario RPM/DEB; valor inicial <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>p001_directorio_salida</code></td>
+<td>ruta</td>
+<td>Directorio privado del ejecutor para los JSON.</td>
+</tr>
+<tr>
+<td><code>ambiente</code></td>
+<td>texto</td>
+<td>Clasificación del activo, por ejemplo <code>dev</code> o <code>qa</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>El inventario incluido utiliza direcciones reservadas para documentación. Se debe copiar a un inventario privado y sustituir los destinos. Los nombres de inventario se limitan a letras, números, punto, guion y guion bajo.</p>
+<h2 id="ejecucion">Ejecución</h2>
+<p>Desde esta carpeta:</p>
+<pre><code class="language-bash">ansible-playbook -i /ruta/privada/inventario.yml playbooks/descubrir.yml --limit nodo_dev
+ansible-playbook -i /ruta/privada/inventario.yml playbooks/descubrir.yml --limit nodo_dev -e '{&quot;p001_incluir_paquetes&quot;: true}'
+</code></pre>
+<p>La primera ejecución debe limitarse a un activo. Después de revisar su JSON, puede ampliarse el alcance. Los comandos de consulta no cambian el destino; <code>changed</code> puede aumentar por la creación de evidencias en el ejecutor.</p>
+<h2 id="aap">AAP</h2>
+<p>Crear una plantilla de trabajo con este playbook, inventario DEV y credencial de máquina. No necesita escalamiento de privilegios en condiciones normales. Fijar la revisión SCM utilizada. La segunda plantilla, con inventario QA, puede reutilizar el mismo playbook. El contador <code>p001_activos_descubiertos</code> queda disponible como artefacto del trabajo; el JSON completo no se publica como artefacto para evitar exponer la topología.</p>
+<h2 id="validacion-y-aceptacion">Validación y aceptación</h2>
+<ol>
+<li>El trabajo termina sin destinos inaccesibles.</li>
+<li>Se genera exactamente un JSON por activo solicitado.</li>
+<li>La distribución y el kernel coinciden con <code>cat /etc/os-release</code> y <code>uname -r</code> del destino.</li>
+<li>La segunda ejecución conserva el contenido si no cambió el sistema.</li>
+<li>El informe no contiene claves privadas, variables de entorno ni contenido de archivos de configuración.</li>
+</ol>
+<p><code>--check</code> permite revisar tareas compatibles, pero no crea las evidencias. La validación de AAP debe incluir la exportación efectiva de los informes antes de que termine el contenedor de ejecución.</p>
+<h2 id="reversion-y-limites">Reversión y límites</h2>
+<p>La reversión consiste en aplicar la política de retención a los informes del ejecutor. No se requieren cambios de retorno en los nodos. No sustituye una CMDB, un escáner de vulnerabilidades ni un inventario de aplicaciones dentro de contenedores.</p>
+<h2 id="referencias">Referencias</h2>
+<ul>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/setup_module.html">Ansible: setup</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/service_facts_module.html">Ansible: service_facts</a>.</li>
+<li><a href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/package_facts_module.html">Ansible: package_facts</a>.</li>
+</ul></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

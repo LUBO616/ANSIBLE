@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P003 · Gestión controlada de parches de seguridad · ANSIBLE LAB</title><link rel="icon" href="../../../activos/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../../activos/estilo.css"></head><body>
+<header class="cabecera"><a class="marca" href="../../../index.html"><img src="../../../activos/favicon.svg" width="32" height="32" alt=""><span>ANSIBLE / LAB</span></a><nav aria-label="Documentación"><a href="../../../index.html#proyectos">Proyectos</a><a href="../../../index.html#laboratorio">Laboratorio</a></nav></header>
+<main class="documento"><p class="migas"><a href="../../../index.html">LUBO616</a> / proyectos/p003-parcheo-seguridad/README.md</p><div class="informe-proyecto"><span>DOCUMENTACIÓN</span><span>EDICIÓN 2026.12</span></div><article class="lectura"><h1 id="p003-gestion-controlada-de-parches-de-seguridad">P003 · Gestión controlada de parches de seguridad</h1>
+<p><strong>Un mismo lote de paquetes. Dos ambientes. Una aprobación trazable.</strong></p>
+<p>P003 organiza el parcheo de Rocky Linux y RHEL 10 en una secuencia verificable: evaluar, preparar un lote inmutable, probarlo en DEV, aprobar su promoción y aplicar exactamente ese contenido en QA. La revisión de Git identifica la automatización; el SHA-256 del lote identifica los paquetes. Ambos se registran por separado.</p>
+<table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Alcance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sistemas objetivo</td>
+<td>Rocky Linux / RHEL 10, x86_64, Python 3.11+ y API DNF4</td>
+</tr>
+<tr>
+<td>Ejecución</td>
+<td>Ansible CLI o Automation Controller de AAP</td>
+</tr>
+<tr>
+<td>Selección</td>
+<td>Actualizaciones asociadas a avisos de seguridad y dependencias resueltas</td>
+</tr>
+<tr>
+<td>Promoción</td>
+<td>Archivo <code>tar.gz</code> con manifiesto, NEVRAs y SHA-256 de cada RPM</td>
+</tr>
+<tr>
+<td>Recuperación</td>
+<td>Snapshot frío de la VM, verificado antes de la ventana</td>
+</tr>
+<tr>
+<td>Código</td>
+<td>Implementado con módulos <code>ansible.builtin</code> y herramienta Python</td>
+</tr>
+<tr>
+<td>Validación</td>
+<td>Pruebas offline y sintaxis; transacción real DEV→QA pendiente</td>
+</tr>
+</tbody>
+</table>
+<h2 id="problema-que-resuelve">Problema que resuelve</h2>
+<p>Ejecutar <code>dnf update --security</code> en DEV y repetirlo días después en QA puede seleccionar paquetes distintos si cambian los repositorios. Una revisión fija del playbook tampoco congela el contenido de esos repositorios.</p>
+<p>Este proyecto prepara el conjunto de RPMs una sola vez. El manifiesto conserva la línea base instalada y las versiones exactas que se incorporarán o retirarán. Antes de aplicar, se verifican el archivo completo, cada RPM, sus firmas GPG y la resolución local de la transacción. Si DEV y QA no parten de la misma línea base, el proceso se detiene.</p>
+<h2 id="flujo-de-trabajo">Flujo de trabajo</h2>
+<img src="../../../medios/imagenes/p003-flujo.svg" alt="Flujo P003 con aprobación y recuperación">
+<h2 id="contenido-operativo">Contenido operativo</h2>
+<table>
+<thead>
+<tr>
+<th>Archivo</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="playbooks/01-precheck.yml.html">01-precheck.yml</a></td>
+<td>Salud, espacio, servicios, SELinux, RPMDB y disponibilidad de DNF4</td>
+</tr>
+<tr>
+<td><a href="playbooks/00-preparar-lote.yml.html">00-preparar-lote.yml</a></td>
+<td>Resolver y descargar en un único DEV, sin instalar RPMs</td>
+</tr>
+<tr>
+<td><a href="playbooks/00-distribuir-lote.yml.html">00-distribuir-lote.yml</a></td>
+<td>Distribuir desde HTTPS con checksum y validación de línea base</td>
+</tr>
+<tr>
+<td><a href="playbooks/02-parcheo-seguridad.yml.html">02-parcheo-seguridad.yml</a></td>
+<td>Aplicar el lote autorizado, un host a la vez</td>
+</tr>
+<tr>
+<td><a href="playbooks/03-reinicio-controlado.yml.html">03-reinicio-controlado.yml</a></td>
+<td>Reiniciar con autorización separada y comprobar el kernel</td>
+</tr>
+<tr>
+<td><a href="playbooks/04-postcheck.yml.html">04-postcheck.yml</a></td>
+<td>Comparar la RPMDB final con el resultado aprobado</td>
+</tr>
+<tr>
+<td><a href="herramientas/lote.py.html">lote.py</a></td>
+<td>Crear y verificar manifiestos, firmas y transacciones DNF</td>
+</tr>
+<tr>
+<td><a href="tests/README.md.html">Pruebas</a></td>
+<td>Casos offline de integridad y rechazo seguro</td>
+</tr>
+</tbody>
+</table>
+<h2 id="inicio-de-evaluacion">Inicio de evaluación</h2>
+<p>Desde la raíz del repositorio, adaptar una copia privada del inventario a las direcciones reales. El ejemplo utiliza direcciones de documentación y no apunta a un laboratorio operativo.</p>
+<pre><code class="language-bash">cp proyectos/p003-parcheo-seguridad/inventarios/ejemplo.yml inventario.local.yml
+ansible-playbook -i inventario.local.yml proyectos/p003-parcheo-seguridad/playbooks/01-precheck.yml --limit p003_dev -e '{&quot;ambiente&quot;:&quot;dev&quot;}' --ask-become-pass
+</code></pre>
+<p>El precheck no instala paquetes ni modifica configuración del sistema. La preparación posterior escribe caché de DNF y artefactos; la distribución instala la herramienta de verificación en <code>/var/lib/p003/bin</code>. Los cambios de paquetes requieren <code>autorizar_cambios: true</code> como booleano YAML/JSON y un cambio identificado.</p>
+<h2 id="documentacion">Documentación</h2>
+<ul>
+<li><a href="docs/diseno.md.html">Diseño y límites</a>: formato del lote, controles, reproducibilidad y restricciones.</li>
+<li><a href="docs/operacion.md.html">Runbook de ejecución</a>: preparación, distribución, DEV, QA y reinicio.</li>
+<li><a href="aap/README.md.html">Configuración de AAP</a>: inventarios, credenciales, plantillas y aprobaciones.</li>
+<li><a href="docs/recuperacion.md.html">Recuperación</a>: reversión de una VM y conservación de evidencia.</li>
+<li><a href="docs/validacion.md.html">Criterios de validación</a>: aceptación funcional y evidencia pendiente.</li>
+<li><a href="evidencias/estado-laboratorio.md.html">Registro del laboratorio</a>: estado observado y límites de la evidencia.</li>
+<li><a href="docs/referencias.md.html">Referencias técnicas</a>: documentación primaria.</li>
+</ul>
+<h2 id="criterio-de-exito">Criterio de éxito</h2>
+<p>DEV y QA deben terminar con la misma huella de paquetes esperada, el lote y la revisión aprobados, servicios críticos activos, SELinux en <code>Enforcing</code> y un resultado de validación registrado. Un <code>PLAY RECAP</code> exitoso, por sí solo, no demuestra que una aplicación siga funcionando ni que todos los avisos de seguridad hayan desaparecido de los repositorios.</p></article></main>
+<footer class="pie contenedor"><strong>Ángel Lubo · LUBO616</strong><a href="../../../index.html">Volver al portafolio ↑</a><small>Automatización con control</small></footer></body></html>

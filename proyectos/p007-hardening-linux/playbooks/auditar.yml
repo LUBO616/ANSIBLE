@@ -1,0 +1,37 @@
+---
+- name: P007 | Auditar superficie básica sin cambiarla
+  hosts: laboratorio
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Consultar configuración efectiva de SSH
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -T]
+      register: p007_ssh
+      changed_when: false
+      check_mode: false
+
+    - name: Consultar parámetros de protección
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, "{{ item }}"]
+      loop:
+        - kernel.kptr_restrict
+        - kernel.dmesg_restrict
+        - fs.protected_hardlinks
+        - fs.protected_symlinks
+      register: p007_sysctl
+      changed_when: false
+      check_mode: false
+
+    - name: Obtener estado de servicios
+      ansible.builtin.service_facts:
+
+    - name: Mostrar alcance de la revisión
+      ansible.builtin.debug:
+        msg:
+          selinux: "{{ ansible_facts.selinux.status | default('no_disponible') }}"
+          modo_selinux: "{{ ansible_facts.selinux.mode | default('no_disponible') }}"
+          ssh: "{{ p007_ssh.stdout_lines | select('match', '^(permitrootlogin|passwordauthentication|pubkeyauthentication|usepam) ') | list }}"
+          firewalld: "{{ ansible_facts.services['firewalld.service'].state | default('no_instalado') }}"
+          parametros: "{{ p007_sysctl.results | map(attribute='stdout') | list }}"
+          orden_parametros: [kernel.kptr_restrict, kernel.dmesg_restrict, fs.protected_hardlinks, fs.protected_symlinks]
