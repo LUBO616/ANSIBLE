@@ -81,11 +81,20 @@ def leer_json(contenido: bytes) -> dict:
     return objeto
 
 
-def validar_nevras(valores: object, campo: str, vacio: bool = False) -> list[str]:
+def validar_nevras(
+    valores: object, campo: str, vacio: bool = False, *, admitir_claves_gpg: bool = False
+) -> list[str]:
     exigir(isinstance(valores, list), f"{campo}: se requiere una lista")
     exigir(vacio or bool(valores), f"{campo}: lista vacía")
     for valor in valores:
         exigir(isinstance(valor, str), f"{campo}: NEVRA no textual")
+        if re.match(r"gpg-pubkey-[0-9]+:", valor):
+            exigir(admitir_claves_gpg, f"{campo}: clave GPG no admitida en la transacción")
+            exigir(
+                bool(re.fullmatch(r"gpg-pubkey-0:[0-9a-f]{8}-[0-9a-f]{8}\.\(none\)", valor)),
+                f"{campo}: registro de clave GPG inválido: {valor!r}",
+            )
+            continue
         exigir(
             bool(re.fullmatch(r"[A-Za-z0-9+_.~^%-]+-[0-9]+:[A-Za-z0-9+_.~^%-]+-[A-Za-z0-9+_.~^%-]+\.[A-Za-z0-9_]+", valor)),
             f"{campo}: NEVRA inválida: {valor!r}",
@@ -112,7 +121,7 @@ def validar_manifiesto(manifiesto: dict) -> dict:
     exigir(manifiesto["plataforma"].get("id") in {"rhel", "rocky"}, "Distribución no admitida")
     exigir(str(manifiesto["plataforma"].get("version", "")).split(".")[0] == "10", "Se requiere EL10")
     exigir(manifiesto["plataforma"].get("arquitectura") == "x86_64", "Se requiere x86_64")
-    base = validar_nevras(manifiesto["linea_base"].get("paquetes"), "linea_base")
+    base = validar_nevras(manifiesto["linea_base"].get("paquetes"), "linea_base", admitir_claves_gpg=True)
     instalar = validar_nevras(manifiesto["transaccion"].get("instalar"), "instalar")
     retirar = validar_nevras(manifiesto["transaccion"].get("retirar"), "retirar", vacio=True)
     exigir(manifiesto["linea_base"].get("sha256") == huella_paquetes(base), "Huella de línea base inconsistente")
@@ -200,7 +209,7 @@ def ejecutar(argumentos: list[str]) -> str:
 
 def rpm_instalados() -> list[str]:
     valores = sorted(ejecutar(["/usr/bin/rpm", "-qa", "--qf", FORMATO_RPM]).splitlines())
-    return validar_nevras(valores, "RPMDB")
+    return validar_nevras(valores, "RPMDB", admitir_claves_gpg=True)
 
 
 def plataforma_actual() -> dict:
@@ -260,8 +269,8 @@ def transaccion_resuelta(base) -> dict:
     prohibidas = {dnf.transaction.PKG_DOWNGRADE, dnf.transaction.PKG_DOWNGRADED, dnf.transaction.PKG_REINSTALL, dnf.transaction.PKG_REINSTALLED}
     exigir(not any(item.action in prohibidas for item in base.transaction), "Downgrade o reinstalación no admitidos")
     return {
-        "instalar": sorted(nevra(p) for p in base.transaction.install_set),
-        "retirar": sorted(nevra(p) for p in base.transaction.remove_set),
+        "instalar": validar_nevras(sorted(nevra(p) for p in base.transaction.install_set), "instalar", vacio=True),
+        "retirar": validar_nevras(sorted(nevra(p) for p in base.transaction.remove_set), "retirar", vacio=True),
     }
 
 

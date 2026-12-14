@@ -127,6 +127,86 @@ class PruebasManifiesto(unittest.TestCase):
             lote.estado_baseline(m, sorted(ANTES + ["adicional-0:1-1.noarch"]))
 
 
+class PruebasClavesGPG(unittest.TestCase):
+    CLAVE = "gpg-pubkey-0:6fedfc85-682ae1a9.(none)"
+    OTRA_CLAVE = "gpg-pubkey-0:1234abcd-682ae1a9.(none)"
+
+    def manifiesto_con_clave(self):
+        m = manifiesto_ejemplo()
+        paquetes = sorted(ANTES + [self.CLAVE])
+        m["linea_base"] = {"paquetes": paquetes, "sha256": lote.huella_paquetes(paquetes)}
+        return m
+
+    def test_rpmdb_admite_clave_sin_arquitectura(self):
+        paquetes = sorted(ANTES + [self.CLAVE])
+        with patch.object(lote, "ejecutar", return_value="\n".join(reversed(paquetes)) + "\n") as consulta:
+            self.assertEqual(lote.rpm_instalados(), paquetes)
+        consulta.assert_called_once_with(["/usr/bin/rpm", "-qa", "--qf", lote.FORMATO_RPM])
+
+    def test_manifiesto_conserva_clave_en_resultado_y_huella(self):
+        m = self.manifiesto_con_clave()
+        self.assertEqual(lote.validar_manifiesto(m), m)
+        self.assertEqual(lote.paquetes_esperados(m), sorted([NUEVO, ANTES[1], self.CLAVE]))
+        self.assertNotEqual(m["linea_base"]["sha256"], lote.huella_paquetes(ANTES))
+
+    def test_cambio_de_clave_detectado_como_desviacion(self):
+        m = self.manifiesto_con_clave()
+        self.assertEqual(lote.estado_baseline(m, m["linea_base"]["paquetes"]), "linea_base")
+        self.assertEqual(lote.estado_baseline(m, lote.paquetes_esperados(m)), "aplicado")
+        for paquetes in (ANTES, sorted(ANTES + [self.OTRA_CLAVE]), sorted(ANTES + [self.CLAVE, self.OTRA_CLAVE])):
+            with self.subTest(paquetes=paquetes), self.assertRaises(lote.ErrorLote):
+                lote.estado_baseline(m, paquetes)
+
+    def test_clave_rechazada_en_instalacion(self):
+        for clave in (self.CLAVE, self.CLAVE.replace(".(none)", ".noarch")):
+            m = manifiesto_ejemplo()
+            m["transaccion"]["instalar"] = sorted([NUEVO, clave])
+            with self.subTest(clave=clave), self.assertRaisesRegex(lote.ErrorLote, "clave GPG no admitida"):
+                lote.validar_manifiesto(m)
+
+    def test_clave_rechazada_en_retiro(self):
+        m = self.manifiesto_con_clave()
+        m["transaccion"]["retirar"] = sorted([ANTES[0], self.CLAVE])
+        with self.assertRaisesRegex(lote.ErrorLote, "clave GPG no admitida"):
+            lote.validar_manifiesto(m)
+
+    def test_registros_gpg_invalidos_rechazados(self):
+        for clave in (self.CLAVE.replace("-0:", "-1:"), self.CLAVE.replace("6fedfc85", "abcdefg0"), self.CLAVE.replace("682ae1a9", "123"), self.CLAVE.replace(".(none)", ".noarch")):
+            with self.subTest(clave=clave), self.assertRaises(lote.ErrorLote):
+                lote.validar_nevras([clave], "RPMDB", admitir_claves_gpg=True)
+
+    def test_excepcion_no_se_extiende_a_paquetes_normales(self):
+        with self.assertRaises(lote.ErrorLote):
+            lote.validar_nevras(["demo-0:1-1.(none)"], "RPMDB", admitir_claves_gpg=True)
+        paquete = "gpg-pubkey-tools-0:1-1.noarch"
+        self.assertEqual(lote.validar_nevras([paquete], "instalar"), [paquete])
+
+    def test_clave_duplicada_o_desordenada_rechazada(self):
+        for paquetes in ([self.CLAVE, self.CLAVE], [self.CLAVE, ANTES[0]]):
+            with self.subTest(paquetes=paquetes), self.assertRaises(lote.ErrorLote):
+                lote.validar_nevras(paquetes, "RPMDB", admitir_claves_gpg=True)
+
+    def test_archivo_con_clave_en_linea_base_verificable(self):
+        m = self.manifiesto_con_clave()
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta, sha = crear_fixture(carpeta, manifiesto=m)
+            verificado = lote.verificar_archivo(ruta, sha, m["lote"])
+        self.assertIn(self.CLAVE, verificado["linea_base"]["paquetes"])
+
+    def test_resolvedor_rechaza_claves_en_ambos_sentidos(self):
+        import sys
+
+        dnf = SimpleNamespace(transaction=SimpleNamespace(PKG_DOWNGRADE=1, PKG_DOWNGRADED=2, PKG_REINSTALL=3, PKG_REINSTALLED=4))
+        clave = SimpleNamespace(name="gpg-pubkey", epoch=0, version="6fedfc85", release="682ae1a9", arch="(none)")
+        for campo in ("install_set", "remove_set"):
+            base = MagicMock()
+            base.transaction.install_set = []
+            base.transaction.remove_set = []
+            setattr(base.transaction, campo, [clave])
+            with self.subTest(campo=campo), patch.dict(sys.modules, {"dnf": dnf, "dnf.transaction": dnf.transaction}), self.assertRaisesRegex(lote.ErrorLote, "clave GPG no admitida"):
+                lote.transaccion_resuelta(base)
+
+
 class PruebasArchivo(unittest.TestCase):
     def test_lote_integro(self):
         with tempfile.TemporaryDirectory() as carpeta:
