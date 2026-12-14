@@ -239,6 +239,7 @@ def nueva_base():
     exigir(str(dnf.__version__).split(".")[0] == "4", "Se requiere DNF4; DNF5 necesita otro adaptador")
     base = dnf.Base()
     base.conf.read()
+    base.conf.substitutions.update_from_etc(base.conf.installroot, base.conf.varsdir)
     base.conf.best = True
     base.conf.install_weak_deps = False
     base.conf.installonly_limit = 0
